@@ -169,3 +169,15 @@ def test_requirement_trace(repo):
     discovery.save(repo, "i4", json.dumps(pilot()).encode())
     cli(repo, "revise", "--reason", "切换项目", "--brief", "i5", *options, code=2)
     assert [v["id"] for v in cli(repo, "history")["brief_links"]] == ["i2", "i3"]
+
+
+def test_camera_demo():
+    demo = subprocess.run([sys.executable, "examples/discovery.py", "--json"],
+                          cwd=ROOT, text=True, capture_output=True, timeout=45)
+    assert demo.returncode == 0, demo.stderr
+    report = json.loads(demo.stdout)
+    assert report["idea"]["id"] == report["brief"]["parent"] == "i1"
+    assert report["brief"]["decision"] == "pilot" and report["stage"] == "t1-r1"
+    assert report["before"]["status"] == "failed" and report["before"]["missing"] == []
+    assert report["after"]["status"] == "passed" and report["after"]["missing"] == ["B/001"]
+    assert report["before"]["run_id"] != report["after"]["run_id"]
