@@ -123,3 +123,49 @@ def test_reject_bad_brief_before_writing(repo):
     md = discovery.markdown(dict(draft, id="i1", parent=None, idea="![x](https://example.org) <img>"))
     assert "![" not in md and "<img>" not in md
     assert "尚无来源记录" in md and "实际用户收益待验证" in md
+
+
+def test_decision_and_revision_guards(repo):
+    from buildsaga import discovery
+
+    discovery.start(repo, IDEA)
+    options = ["--map", f"R1={CASE}", "--map", f"R2={OTHER}"]
+    assert "pilot" in cli(repo, "plan", "--brief", "i1", *options, code=2)["error"]
+    discovery.save(repo, "i1", json.dumps(pilot()).encode())
+    hold = dict(decision="hold", reason="没有对应清单", next="确认命名规则再评估")
+    discovery.save(repo, "i2", json.dumps(hold).encode())
+    assert "已有更新" in cli(repo, "plan", "--brief", "i2", *options, code=2)["error"]
+    assert "pilot" in cli(repo, "plan", "--brief", "i3", *options, code=2)["error"]
+    discovery.save(repo, "i3", json.dumps(pilot()).encode())
+    assert "R2" in cli(repo, "plan", "--brief", "i4", *options[:2], code=2)["error"]
+    cli(repo, "plan", "--brief", "i4", *options, "--map", f"R3={CASE}", code=2)
+    cli(repo, "plan", "other", "--brief", "i4", *options, code=2)
+    assert not cli(repo, "history")["plans"]
+
+
+def test_requirement_trace(repo):
+    from buildsaga import discovery
+
+    discovery.start(repo, IDEA)
+    discovery.save(repo, "i1", json.dumps(pilot()).encode())
+    options = ["--map", f"R1={CASE}", "--map", f"R2={OTHER}", "--map", f"R2={CASE}"]
+    planned = cli(repo, "plan", "--brief", "i2", *options)
+    assert planned["required"] == [CASE, OTHER] and planned["goal"] == pilot()["goal"]
+    assert planned["brief"]["mapping"] == {"R1": [CASE], "R2": [OTHER, CASE]}
+    (repo / "test_photos.py").write_text("def test_pair(): pass\ndef test_complete(): assert False\n")
+    failed = workflow.check(repo)
+    assert failed["status"] == "failed"
+    assert failed["brief"]["checks"] == {"R1": "passed", "R2": "failed"}
+    (repo / "test_photos.py").write_text("def test_pair(): pass\ndef test_complete(): pass\n")
+    assert set(workflow.resume(repo)["brief"]["checks"].values()) == {"stale"}
+    discovery.save(repo, "i2", json.dumps(pilot() | {"goal": "新的检查范围"}).encode())
+    pending = workflow.resume(repo)
+    assert pending["brief"]["id"] == "i2" and pending["discovery"]["id"] == "i3"
+    revised = cli(repo, "revise", "--reason", "范围变更", "--brief", "i3", *options)
+    assert revised["brief"]["id"] == "i3" and revised["stage"] == "t1-r2"
+    assert revised["retry"]["failures"] == 1
+    assert set(revised["brief"]["checks"].values()) == {"unverified"}
+    discovery.start(repo, "打印相册")
+    discovery.save(repo, "i4", json.dumps(pilot()).encode())
+    cli(repo, "revise", "--reason", "切换项目", "--brief", "i5", *options, code=2)
+    assert [v["id"] for v in cli(repo, "history")["brief_links"]] == ["i2", "i3"]

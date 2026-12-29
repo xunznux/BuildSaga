@@ -4,7 +4,7 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 import sys
 
-from . import closing, lessons, store
+from . import closing, discovery, lessons, store
 from .evidence import run_pytest, validate_nodeid
 from .workspace import changes, snapshot
 
@@ -46,9 +46,16 @@ def _require_handover(db, task):
         raise ValueError("收尾前请先核对阻塞与人工交还条件，用 handoff 记录依据")
 
 
-def make_plan(root, goal, required, source, reason=None):
+def make_plan(root, goal, required, source, reason=None, *, brief_id=None, pairs=()):
+    if brief_id is not None:
+        if goal is not None or required or source is not None:
+            raise ValueError("使用 --brief 时目标和来源取自简报，请只用 --map 指定验收用例")
+        mapping = discovery.mappings(pairs)
+        required = list(dict.fromkeys(node for nodes in mapping.values() for node in nodes))
+    elif pairs or not goal or not required:
+        raise ValueError("请提供目标和 --require，或使用 --brief 和 --map")
     baseline = _snapshot(root, required)
-    with store.database(root, write=True, create=reason is None) as db:
+    with store.database(root, write=True, create=reason is None and brief_id is None) as db:
         current = store.current(db)
         if current and reason is None:
             _require_handover(db, current["task"])
@@ -56,7 +63,12 @@ def make_plan(root, goal, required, source, reason=None):
             runs = store.attempts(db, stage)
             if not runs or not closing.inspect_review(root, db, stage, runs[-1]["run_id"])["finished"]:
                 raise ValueError("已有未收尾任务，请先 resume，需求变动使用 revise")
-        store.plan(db, goal, required, baseline, source=source, reason=reason)
+        if brief_id is not None:
+            item = discovery.baseline(db, brief_id, mapping, current if reason is not None else None)
+            goal, source = item["goal"], f"简报 {item['id']}"
+        stage = store.plan(db, goal, required, baseline, source=source, reason=reason)
+        if brief_id is not None:
+            store.link_brief(db, stage, brief_id, mapping)
     return resume(root)
 
 
@@ -176,6 +188,8 @@ def resume(root: Path, *, progress=False) -> dict:
         live = _snapshot(root, plan["required"])
         status, action, changed = _status(plan, run, live)
         result = (run and run["result"]) or {}
+        if linked := store.linked_brief(db, plan["task"]):
+            extra["brief"] = discovery.trace(linked, status, result.get("cases", {}))
         run_id = run["run_id"] if run else None
         review = closing.inspect_review(root, db, plan["stage"], run_id)
         followups = closing.pending(db)

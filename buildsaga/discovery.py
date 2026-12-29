@@ -127,3 +127,48 @@ def markdown(item):
                   "**反例**　" + _literal(r["counterexample"])]
     lines += ["", ("**重启条件**" if decision == "hold" else "**下一步**") + "　" + _literal(item["next"])]
     return "\n".join(lines)
+
+
+def mappings(pairs):
+    result = {}
+    for pair in pairs:
+        rid, separator, node = pair.partition("=")
+        if not separator or not node or not re.fullmatch(r"R[1-9][0-9]*", rid):
+            raise ValueError("请用 --map R1=tests/test_app.py::test_example 对应每项要求")
+        nodes = result.setdefault(rid, [])
+        if node in nodes:
+            raise ValueError("同一要求下不能重复映射用例")
+        nodes.append(node)
+    return result
+
+
+def baseline(db, ref, mapping, previous):
+    """Check the decision and the latest revision under the same lock as plan creation."""
+    item = get(db, ref, latest=True)
+    if item["decision"] != "pilot":
+        raise ValueError("只有决定小范围试验（pilot）的最新版简报可以转为计划")
+    if previous:
+        old = store.linked_brief(db, previous["task"])
+        if old and old["origin"] != item["origin"]:
+            raise ValueError("修订必须沿用同一个想法，不能替换原任务的来源")
+    required = {r["id"] for r in item["requirements"]}
+    if required != mapping.keys():
+        raise ValueError("请核对缺少或多出的需求映射 " + "、".join(sorted(required ^ mapping.keys())))
+    return item
+
+
+def trace(item, status, cases):
+    """Summarize test execution per requirement, never infer market validation."""
+    checks = {}
+    for rid, nodes in item["mapping"].items():
+        if status == "stale":
+            checks[rid] = "stale"
+        elif status in ("failed", "incomplete", "passed"):
+            states = {cases.get(node, "unverified") for node in nodes}
+            checks[rid] = next(s for s in ("invalid", "error", "failed", "missing", "skipped",
+                                           "unverified", "passed") if s in states)
+        else:
+            checks[rid] = "unverified"
+    return {k: item[k] for k in ("id", "origin", "stage", "goal", "metric", "mapping", "superseded")} | {
+        "checks": checks,
+    }

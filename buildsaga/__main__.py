@@ -29,9 +29,12 @@ def parser():
     version.add_argument("--save", metavar="ID", help="基于指定版本追加完整 JSON 简报")
     for name, help_text in [("plan", "建立一个可验证的任务"), ("revise", "修订目标并保留旧版")]:
         cmd = commands.add_parser(name, help=help_text)
-        cmd.add_argument("goal", help="可验收的目标")
-        cmd.add_argument("--source", default="用户要求", help="需求来源，不含私密内容")
-        cmd.add_argument("--require", required=True, action="append", help="必测 pytest nodeid，可多次指定")
+        cmd.add_argument("goal", nargs="?", help="可验收的目标，使用 --brief 时省略")
+        cmd.add_argument("--source", help="需求来源，不含私密内容")
+        cmd.add_argument("--require", action="append", help="必测 pytest nodeid，可多次指定")
+        cmd.add_argument("--brief", help="以小试简报为基线，例如 i2")
+        cmd.add_argument("--map", action="append", default=[], metavar="R1=NODEID",
+                         help="将简报要求映射到 pytest 用例，可重复")
         if name == "revise":
             cmd.add_argument("--reason", required=True, help="说明需求变化")
     handoff = commands.add_parser("handoff", help="记录分工和阻塞，不改变权限")
@@ -96,7 +99,9 @@ def dispatch(args):
     if args.command in ("inspect", "resume", "progress"):
         return workflow.resume(root, progress=args.command == "progress")
     if args.command in ("plan", "revise"):
-        return workflow.make_plan(root, args.goal, args.require, args.source, getattr(args, "reason", None))
+        source = args.source if args.source is not None or args.brief is not None else "用户要求"
+        return workflow.make_plan(root, args.goal, args.require, source, getattr(args, "reason", None),
+                                  brief_id=args.brief, pairs=args.map)
     if args.command == "handoff":
         return workflow.handoff(root, args.mode, reserve=args.reserve, until=args.until,
                                 handback=args.handback, learn=args.learn, block=args.block,
@@ -131,7 +136,16 @@ _LABELS = {
 
 def summary(data, *, show_review=False):
     lines = [f"{data.get('stage', '')}  {_LABELS[data['status']]}  {data.get('goal', '')}".strip()]
-    if item := data.get("discovery"):
+    linked = data.get("brief")
+    if linked:
+        lines.append(f"需求基线 {linked['id']} · {linked['stage']}（仅对应工程检查）")
+        if linked["superseded"]:
+            lines.append("  简报另有新版本，本计划仍按原基线核验")
+        for rid, state in linked["checks"].items():
+            lines.append(f"  {rid}  {state}  " + "、".join(linked["mapping"][rid]))
+        lines.append("用户效果待验证  " + linked["metric"])
+    item = data.get("discovery")
+    if item and (not linked or linked["id"] != item["id"]):
         lines.append(f"最近简报 {item['id']} · {discovery.DECISIONS[item['decision']]}　{item['idea']}")
         if data["status"] != "discovery":
             lines.append(f"  简报独立保存，查看用 brief {item['id']}")

@@ -289,3 +289,23 @@ def finish(db, run_id: str, result: dict):
         return
     db.execute("UPDATE runs SET ended=?, result=? WHERE run_id=?",
                (now(), json.dumps(result), run_id))
+
+
+def link_brief(db, stage, ref, mapping):
+    db.execute("INSERT INTO brief_links VALUES (?,?,?)",
+               (stage, ref[1:], json.dumps(mapping, ensure_ascii=False)))
+
+
+def linked_brief(db, task):
+    """A direct engineering revision retains its original product baseline."""
+    if db.execute("PRAGMA user_version").fetchone()[0] < 4:
+        return None
+    row = db.execute("""
+        SELECT b.*, l.stage, l.mapping,
+               EXISTS(SELECT 1 FROM briefs WHERE parent=b.id) AS superseded
+        FROM brief_links l JOIN plans p USING(stage) JOIN briefs b ON b.id=l.brief
+        WHERE p.task=? ORDER BY p.revision DESC LIMIT 1
+    """, (task,)).fetchone()
+    if row:
+        return dict(_brief(row), stage=row["stage"], mapping=json.loads(row["mapping"]),
+                    superseded=bool(row["superseded"]))
