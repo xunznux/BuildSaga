@@ -20,6 +20,8 @@ uv pip install --python .venv/bin/python .
 
 只用于可信的纯 Python wheel 的普通包目录。相对路径以指南所在目录为起点，按包内文件名精确匹配。忽略查询串和锚点，`setup%20page.md#start` 会检查 `setup page.md`。以 `/`、`/.`、`/..` 结尾或只有 `.`、`..` 的目录引用跳过。无尾斜杠的普通名称按文件处理。不执行包代码，不跟进下一份文档，不查网页、绝对路径、越出归档的路径、原始 HTML 或锚点是否有效。不模拟 `.data` 的安装重排，不处理源码分发包。
 
+**导出报告。** 在命令末尾加 `--format csv > report.csv`，选择新的输出文件名。退出 0 时只有一行 `guide,missing`，退出 1 时每个缺件另占一行。退出 2 表示未完成检查，不能把空文件当成通过。重定向会覆盖同名文件。报告使用 UTF-8，路径按原值导出，导入表格时将两列按文本读取。
+
 本地复验可按下方[示例](#demo)在空目录中合成一个 wheel，先漏图再补齐。运行完整测试可在项目根目录执行 `uv pip install --python .venv/bin/python '.[test]'` 和 `.venv/bin/python -m pytest -q`。
 
 ## English
@@ -39,6 +41,8 @@ uv pip install --python .venv/bin/python .
 - Exit 2 reports an error on stderr. Check the arguments, archive, guide path and encoding.
 
 Use trusted pure Python wheels with ordinary package directories. Paths resolve relative to the guide and must match archive names exactly. Query strings and fragments are ignored, so `setup%20page.md#start` checks `setup page.md`. Directory links ending in `/`, `/.`, or `/..` and bare `.` or `..` are skipped. Other plain names are treated as files. The command does not run package code, follow linked documents, inspect raw HTML, validate anchors or check external, absolute or out-of-archive paths. It does not simulate `.data` relocation or support source distributions.
+
+**Export a report.** Append `--format csv > report.csv` with a fresh output name. Exit 0 gives just the header `guide,missing`. Exit 1 adds one row per missing target. Exit 2 means the check could not finish. An empty file is inconclusive. Redirection overwrites existing files. The CSV contains literal paths in UTF-8. Import both columns as text.
 
 The [demo](#demo) builds a sample in a fresh directory, first omitting the image and then restoring it. To run the full suite from the project root, use `uv pip install --python .venv/bin/python '.[test]'` followed by `.venv/bin/python -m pytest -q`.
 

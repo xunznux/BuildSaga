@@ -1,7 +1,9 @@
 """Check the local file references in one Markdown guide inside a wheel."""
 
 import argparse
+import csv
 import posixpath
+import sys
 import zipfile
 import zlib
 from urllib.parse import unquote, urlsplit
@@ -51,13 +53,21 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("wheel")
     parser.add_argument("guide", help="Markdown path inside the wheel")
+    parser.add_argument("--format", choices=("text", "csv"), default="text",
+                        help="text is silent on success, csv always includes a header on a valid check")
     args = parser.parse_args()
     try:
         missing = sorted(set(missing_files(args.wheel, args.guide)))
     except (OSError, ValueError, RuntimeError, EOFError, zlib.error, zipfile.BadZipFile) as exc:
         parser.error(str(exc))
-    for path in missing:
-        print(f"{args.guide} -> {path}")
+    if args.format == "csv":
+        sys.stdout.reconfigure(encoding="utf-8", newline="")
+        writer = csv.writer(sys.stdout, lineterminator="\n")
+        writer.writerow(("guide", "missing"))
+        writer.writerows((args.guide, path) for path in missing)
+    else:
+        for path in missing:
+            print(f"{args.guide} -> {path}")
     return 1 if missing else 0
 
 

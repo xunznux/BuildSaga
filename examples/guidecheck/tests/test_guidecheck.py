@@ -117,3 +117,20 @@ def test_directory_references_are_out_of_scope(tmp_path):
     body = "[Docs](./) [Up](..) [Folder](images/) [File](setup.md)"
     assert check(tmp_path, body, SETUP) == (0, [])
     assert check(tmp_path, body) == (1, [f"{GUIDE} -> {SETUP}"])
+
+
+def test_csv_export(tmp_path):
+    wheel = tmp_path / "kitdemo-1.0-py3-none-any.whl"
+    args = ("--format", "csv")
+    header = b"guide,missing\n"
+    assert check(tmp_path, BODY, IMAGE, SETUP) == (0, [])
+    assert run(wheel).stdout == b""
+    result = run(wheel, *args)
+    assert (result.returncode, result.stdout, result.stderr) == (0, header, b"")
+    check(tmp_path, "[A](z.md) [B](a,b.md) [C](z.md)")
+    result = run(wheel, *args)
+    expected = header + f'{GUIDE},"kitdemo/docs/a,b.md"\n{GUIDE},kitdemo/docs/z.md\n'.encode()
+    assert (result.returncode, result.stdout, result.stderr) == (1, expected, b"")
+    wheel.write_bytes(b"bad archive")
+    result = run(wheel, *args)
+    assert result.returncode == 2 and not result.stdout and result.stderr
