@@ -3,6 +3,7 @@
 import argparse
 import posixpath
 import zipfile
+import zlib
 from urllib.parse import unquote, urlsplit
 
 from markdown_it import MarkdownIt
@@ -20,20 +21,29 @@ def local_paths(body: str):
             link = urlsplit(url)
             if link.scheme or link.netloc or not link.path or link.path.startswith("/"):
                 continue
-            yield unquote(link.path)
+            path = unquote(link.path, errors="strict")
+            if not path.isprintable():
+                raise ValueError("Control character in link target")
+            if posixpath.basename(path) not in ("", ".", ".."):
+                yield path
 
 
 def missing_files(wheel: str, guide: str):
     with zipfile.ZipFile(wheel) as archive:
-        document = zipfile.Path(archive, guide)
-        body = document.read_text(encoding="utf-8")
+        if not guide.isprintable() or guide.endswith("/"):
+            raise ValueError("Expected a file path inside the wheel")
+        try:
+            body = archive.read(guide).decode("utf-8")
+        except KeyError:
+            raise ValueError(f"Guide not found in wheel: {guide}") from None
         directory = posixpath.dirname(guide)
+        members = set(archive.namelist())
         for relative in local_paths(body):
             # ZIP member names use '/' and do not resolve '..' on lookup.
             target = posixpath.normpath(posixpath.join(directory, relative))
             if target == ".." or target.startswith(("../", "/")):
                 continue
-            if not zipfile.Path(archive, target).is_file():
+            if target not in members:
                 yield target
 
 
@@ -44,7 +54,7 @@ def main() -> int:
     args = parser.parse_args()
     try:
         missing = sorted(set(missing_files(args.wheel, args.guide)))
-    except (OSError, ValueError, zipfile.BadZipFile) as exc:
+    except (OSError, ValueError, RuntimeError, EOFError, zlib.error, zipfile.BadZipFile) as exc:
         parser.error(str(exc))
     for path in missing:
         print(f"{args.guide} -> {path}")

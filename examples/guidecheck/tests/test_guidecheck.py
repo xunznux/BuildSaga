@@ -74,3 +74,46 @@ def test_relative_aliases_and_archive_boundary(tmp_path):
     image = "kitdemo/images/view.svg"
     assert check(tmp_path, body) == (1, [f"{GUIDE} -> {image}"])
     assert check(tmp_path, body, image) == (0, [])
+
+
+def run(wheel, *extra):
+    return subprocess.run(
+        [sys.executable, "-m", "guidecheck", str(wheel), GUIDE, *extra],
+        capture_output=True, timeout=10,
+    )
+
+
+def test_invalid_inputs(tmp_path):
+    import struct
+    import zipfile
+
+    wheel = tmp_path / "kitdemo-1.0-py3-none-any.whl"
+
+    def invalid():
+        result = run(wheel)
+        assert result.returncode == 2 and not result.stdout
+        assert result.stderr and b"Traceback" not in result.stderr
+
+    invalid()
+    wheel.write_bytes(b"invalid")
+    invalid()
+    with zipfile.ZipFile(wheel, "w") as archive:
+        archive.writestr("kitdemo/other.md", "other")
+    invalid()
+    with zipfile.ZipFile(wheel, "w") as archive:
+        archive.writestr(GUIDE, b"\xff")
+    invalid()
+    with zipfile.ZipFile(wheel, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(GUIDE, BODY)
+    data = bytearray(wheel.read_bytes())
+    name, extra = struct.unpack_from("<HH", data, 26)
+    data[30 + name + extra] |= 6  # Reserved first DEFLATE block type, ZIP directory still readable.
+    wheel.write_bytes(data)
+    invalid()
+    assert check(tmp_path, BODY, IMAGE, SETUP) == (0, [])
+
+
+def test_directory_references_are_out_of_scope(tmp_path):
+    body = "[Docs](./) [Up](..) [Folder](images/) [File](setup.md)"
+    assert check(tmp_path, body, SETUP) == (0, [])
+    assert check(tmp_path, body) == (1, [f"{GUIDE} -> {SETUP}"])
