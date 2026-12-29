@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "guidecheck"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = ["markdown-it-py>=4,<5"]
+
+[project.optional-dependencies]
+test = ["pytest>=8.4,<9", "wheel>=0.45,<1"]
+
+[tool.setuptools]
+py-modules = ["guidecheck"]
