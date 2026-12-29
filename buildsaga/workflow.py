@@ -53,6 +53,53 @@ def make_plan(root, goal, required, source, reason=None):
     return resume(root)
 
 
+def handoff(root, mode, *, reserve=None, until=None, handback=None, learn=None,
+            block=None, unblock=None, next_step=None):
+    """Record an agreement. Mode changes never release human scope or grant access."""
+    if mode not in {"auto", "hybrid", "learning"}:
+        raise ValueError("未知分工模式")
+    with store.database(root, write=True) as db:
+        plan = _plan(db)
+        store.ensure_idle(db)
+        if db.execute("SELECT 1 FROM reviews WHERE stage=?", (plan["stage"],)).fetchone():
+            raise ValueError("该阶段已收尾，请先建立新任务或修订需求")
+        state = store.current_handoff(db, plan["task"])
+        if (reserve is None) != (until is None):
+            raise ValueError("请同时说明人工范围 --reserve 和交还条件 --until")
+        if handback is not None:
+            if not state["reserve"] or reserve is not None:
+                raise ValueError("请单独交还已有的人工范围")
+            state["reserve"] = state["until"] = ""
+        if reserve is not None:
+            scope = store.note(reserve), store.note(until)
+            if state["reserve"] and scope != (state["reserve"], state["until"]):
+                raise ValueError("请先用 --handback 记录原范围的交还依据")
+            state["reserve"], state["until"] = scope
+        if mode == "hybrid" and not state["reserve"]:
+            raise ValueError("协作模式需要明确人工范围和交还条件")
+        if unblock is not None:
+            if not state["block"] or block is not None:
+                raise ValueError("请单独解除已有阻塞")
+            state["block"] = ""
+        if block is not None:
+            block = store.note(block)
+            if state["block"] and block != state["block"]:
+                raise ValueError("请先用 --unblock 记录原阻塞的解除依据")
+            state["block"] = block
+        if learn is not None:
+            state["learn"] = store.note(learn)
+        if mode == "learning" and not state["learn"]:
+            raise ValueError("学习模式需要 --learn 记录目标、预测或自测结果")
+        if next_step is not None:
+            state["next"] = store.note(next_step)
+        elif not state["block"] and not state["reserve"]:
+            state["next"] = ""
+        state.update(mode=mode, handback=store.note(handback) if handback is not None else "",
+                     unblock=store.note(unblock) if unblock is not None else "")
+        store.save_handoff(db, plan["stage"], state)
+    return resume(root)
+
+
 def _status(plan, run, live):
     if not run:
         return "planned", "确认必测项后运行 check", _diff(plan["baseline"], live)
@@ -112,16 +159,25 @@ def resume(root: Path) -> dict:
         run_id = run["run_id"] if run else None
         review = closing.inspect_review(root, db, plan["stage"], run_id)
         followups = closing.pending(db)
+        handover = store.current_handoff(db, plan["task"])
         if status == "passed":
             action = ("本阶段已收尾，可用 plan 建立下一项任务" if review["finished"]
                       else "核实需求覆盖和反例，运行 review 完成复盘与图文稿")
+            if handover["reserve"]:
+                action = "按约定等待人工交还，再核对现场并收尾"
+        if handover["block"]:
+            action = f"核实阻塞已解除后，用 handoff {handover['mode']} --unblock 记录依据"
         retry = _retry(db, plan["task"], live)
         if status != "pending" and retry["failures"]:
             if retry["paused"]:
-                action = "已暂停重复修复。确认有新条件或获准追加预算后，用 --reopen 说明理由"
+                paused = "已暂停重复修复。确认有新条件或获准追加预算后，用 --reopen 说明理由"
+                action = action + "。" + paused if handover["block"] else paused
             else:
                 action += "。重试时用 --hypothesis 说明新的修复依据"
+        if status != "pending" and handover["next"] and not review["finished"]:
+            action = "可独立推进 " + handover["next"] + "。" + action
         return {
+            "handoff": handover,
             "stage": plan["stage"], "goal": plan["goal"], "source": plan["source"],
             "reason": plan["reason"], "required": plan["required"],
             "status": status, "next": action, "changed": changed, "retry": retry,
@@ -138,6 +194,8 @@ def check(root: Path, *, hypothesis: str = "", reopen: str = "") -> dict:
     with store.database(root, write=True) as db:
         plan = _plan(db)
         store.ensure_idle(db)
+        if store.current_handoff(db, plan["task"])["block"]:
+            raise ValueError("整套核验仍有阻塞，请先 resume 核对条件")
         before = _snapshot(root, plan["required"])
         retry = _retry(db, plan["task"], before)
         hypothesis = store.note(hypothesis) if hypothesis else ""
@@ -179,6 +237,9 @@ def review(root, *, finish=False):
         run_id = run["run_id"] if run else None
         report = closing.inspect_review(root, db, stage, run_id, create=True)
         if finish:
+            handover = store.current_handoff(db, plan["task"])
+            if handover["block"] or handover["reserve"]:
+                raise ValueError("收尾前请先核对阻塞与人工交还条件，用 handoff 记录依据")
             state, _, _ = _status(plan, run, _snapshot(root, plan["required"]))
             if state != "passed":
                 raise ValueError("收尾需要当前修订的有效工程检查，请先 resume")

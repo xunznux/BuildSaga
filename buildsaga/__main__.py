@@ -17,7 +17,7 @@ def parser():
     commands = cli.add_subparsers(dest="command", required=True)
     for name, help_text in [
         ("inspect", "只读检查当前项目"), ("resume", "核对现状并给出下一步，不执行项目代码"),
-        ("history", "列出历次需求、运行和复盘"),
+        ("history", "列出历次需求、分工交接、运行和复盘"),
     ]:
         commands.add_parser(name, help=help_text)
     for name, help_text in [("plan", "建立一个可验证的任务"), ("revise", "修订目标并保留旧版")]:
@@ -27,6 +27,15 @@ def parser():
         cmd.add_argument("--require", required=True, action="append", help="必测 pytest nodeid，可多次指定")
         if name == "revise":
             cmd.add_argument("--reason", required=True, help="说明需求变化")
+    handoff = commands.add_parser("handoff", help="记录分工和阻塞，不改变权限")
+    handoff.add_argument("mode", choices=["auto", "hybrid", "learning"])
+    handoff.add_argument("--reserve", help="交给用户处理的文件或功能")
+    handoff.add_argument("--until", help="用户交还条件")
+    handoff.add_argument("--handback", help="已交还人工范围的依据")
+    handoff.add_argument("--learn", help="学习目标、预测或自测记录")
+    handoff.add_argument("--block", help="阻塞整套核验的环境或权限条件")
+    handoff.add_argument("--unblock", help="阻塞已解除的依据")
+    handoff.add_argument("--next", help="可以独立推进的事项")
     check = commands.add_parser("check", help="在可信项目中运行完整 pytest 并核验必测项")
     check.add_argument("--hypothesis", default="", help="修复后重试的依据")
     check.add_argument("--reopen", default="", help="暂停后追加一次重试的依据")
@@ -51,6 +60,10 @@ def dispatch(args):
         return workflow.resume(root)
     if args.command in ("plan", "revise"):
         return workflow.make_plan(root, args.goal, args.require, args.source, getattr(args, "reason", None))
+    if args.command == "handoff":
+        return workflow.handoff(root, args.mode, reserve=args.reserve, until=args.until,
+                                handback=args.handback, learn=args.learn, block=args.block,
+                                unblock=args.unblock, next_step=args.next)
     if args.command == "resolve":
         return workflow.resolve(root, args.run_id, args.note)
     if args.command == "review":
@@ -70,6 +83,14 @@ _LABELS = {
 
 def summary(data, *, show_review=False):
     lines = [f"{data.get('stage', '')}  {_LABELS[data['status']]}  {data.get('goal', '')}".strip()]
+    if handoff := data.get("handoff"):
+        lines.append("分工  " + handoff["mode"])
+        if handoff["reserve"]:
+            lines.append(f"人工范围  {handoff['reserve']}  交还条件  {handoff['until']}")
+        if handoff["block"]:
+            lines.append("核验阻塞  " + handoff["block"])
+        if handoff["learn"]:
+            lines.append("学习记录  " + handoff["learn"])
     if data.get("changed"):
         lines.append("变更  " + "、".join(data["changed"]))
     if data.get("run_id"):

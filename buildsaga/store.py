@@ -71,7 +71,7 @@ def database(root: Path, *, write=False, create=False):
         if fresh:
             db.executescript("BEGIN IMMEDIATE;\n" + _SCHEMA + "\nCOMMIT;")
         if (db.execute("PRAGMA application_id").fetchone()[0] != 1112752455
-                or db.execute("PRAGMA user_version").fetchone()[0] != 1):
+                or db.execute("PRAGMA user_version").fetchone()[0] not in (1, 2)):
             raise ValueError("记录库来源或版本不匹配，已保留原文件")
         with db:
             db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
@@ -97,9 +97,38 @@ def attempts(db, stage: str) -> list[dict]:
     )]
 
 
+def current_handoff(db, task: int) -> dict:
+    if db.execute("PRAGMA user_version").fetchone()[0] == 2:
+        row = db.execute("""
+            SELECT h.* FROM handoffs h JOIN plans p USING(stage)
+            WHERE p.task=? ORDER BY h.rowid DESC LIMIT 1
+        """, (task,)).fetchone()
+        if row:
+            return dict(row)
+    return dict(mode="auto", reserve="", until="", block="", next="", learn="",
+                handback="", unblock="")
+
+
+def save_handoff(db, stage, state):
+    # Upgrade on first use, atomically with the record. An old client must
+    # reject this store rather than overlook a pending human handback.
+    if db.execute("PRAGMA user_version").fetchone()[0] == 1:
+        db.execute("""CREATE TABLE handoffs (
+            stage TEXT NOT NULL REFERENCES plans(stage), created TEXT NOT NULL,
+            mode TEXT NOT NULL, reserve TEXT NOT NULL, until TEXT NOT NULL,
+            block TEXT NOT NULL, next TEXT NOT NULL, learn TEXT NOT NULL,
+            handback TEXT NOT NULL, unblock TEXT NOT NULL
+        )""")
+        db.execute("PRAGMA user_version=2")
+    db.execute("""INSERT INTO handoffs VALUES (
+        :stage, :created, :mode, :reserve, :until, :block, :next, :learn, :handback, :unblock
+    )""", {**state, "stage": stage, "created": now()})
+
+
 def history(db) -> dict:
     if db is None:
-        return {"plans": [], "runs": [], "reviews": [], "followups": []}
+        return {"plans": [], "runs": [], "reviews": [], "followups": [], "handoffs": []}
+    has_handoffs = db.execute("PRAGMA user_version").fetchone()[0] == 2
     # Do not export the potentially large map of private worktree filenames.
     return {
         "plans": [decode(r) for r in db.execute(
@@ -108,6 +137,8 @@ def history(db) -> dict:
             "SELECT run_id,stage,started,ended,hypothesis,result FROM runs ORDER BY rowid")],
         "reviews": [dict(r) for r in db.execute("SELECT * FROM reviews ORDER BY rowid")],
         "followups": [dict(r) for r in db.execute("SELECT * FROM followups ORDER BY rowid")],
+        "handoffs": [dict(r) for r in db.execute("SELECT * FROM handoffs ORDER BY rowid")]
+        if has_handoffs else [],
     }
 
 
