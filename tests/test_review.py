@@ -272,3 +272,37 @@ def test_old_followups_need_a_decision_in_each_new_task(tmp_path):
     assert workflow.review(project, finish=True)["review"]["finished"]
     with store.database(project) as db:
         assert len(store.history(db)["followups"]) == 3
+
+
+def test_handoff_after_reopening_does_not_lose_previous_review(tmp_path, draft):
+    import shutil
+    import subprocess
+    from buildsaga import workflow
+
+    root = (tmp_path / "repo").resolve()
+    root.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    tests = root / "test_app.py"
+    tests.write_text("def test_keep(): pass\n")
+    required = ["test_app.py::test_keep"]
+    workflow.make_plan(root, "初始", required, "设计")
+    first = workflow.check(root)
+    base = root / first["review"]["path"]
+    shutil.copytree(draft, base)
+    retro = base / "review.md"
+    retro.write_text(retro.read_text().replace(RUN, first["run_id"]))
+    assert workflow.review(root, finish=True)["review"]["finished"]
+    article = base / "article.md"
+    original = article.read_text()
+    article.write_text(original + "编辑中")
+    workflow.handoff(root, "hybrid", reserve="index.html", until="交回页面")
+    article.write_text(original)
+    with pytest.raises(ValueError, match="交还"):
+        workflow.make_plan(root, "新任务", required, "通知")
+    workflow.handoff(root, "auto", handback="人工交回")
+    tests.write_text("def test_keep(): assert False\n")
+    last = workflow.check(root)
+    state = workflow.handoff(root, "auto", block="当前测试环境需重新配置")
+    assert state["status"] == last["status"] == "failed"
+    row = workflow.resume(root, progress=True)["timeline"][0]
+    assert row["run_id"] == last["run_id"] and row["reviewed_run_id"] == first["run_id"]

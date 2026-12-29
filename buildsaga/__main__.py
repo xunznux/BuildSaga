@@ -91,7 +91,7 @@ def summary(data, *, show_review=False):
             if item["reason"]:
                 lines.append("    修订  " + item["reason"])
             if item["reviewed_at"]:
-                lines.append("    历史收尾  " + item["run_id"])
+                lines.append("    历史收尾  " + item["reviewed_run_id"])
             if item["outcome"]:
                 lines.append(f"    复验  {item['outcome']}  {item['evidence']}")
     if handoff := data.get("handoff"):

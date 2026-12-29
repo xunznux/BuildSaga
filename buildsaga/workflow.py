@@ -40,11 +40,18 @@ def _plan(db):
     return plan
 
 
+def _require_handover(db, task):
+    agreement = store.current_handoff(db, task)
+    if agreement["block"] or agreement["reserve"]:
+        raise ValueError("收尾前请先核对阻塞与人工交还条件，用 handoff 记录依据")
+
+
 def make_plan(root, goal, required, source, reason=None):
     baseline = _snapshot(root, required)
     with store.database(root, write=True, create=reason is None) as db:
         current = store.current(db)
         if current and reason is None:
+            _require_handover(db, current["task"])
             stage = current["stage"]
             runs = store.attempts(db, stage)
             if not runs or not closing.inspect_review(root, db, stage, runs[-1]["run_id"])["finished"]:
@@ -61,9 +68,13 @@ def handoff(root, mode, *, reserve=None, until=None, handback=None, learn=None,
     with store.database(root, write=True) as db:
         plan = _plan(db)
         store.ensure_idle(db)
-        if db.execute("SELECT 1 FROM reviews WHERE stage=?", (plan["stage"],)).fetchone():
-            raise ValueError("该阶段已收尾，请先建立新任务或修订需求")
         state = store.current_handoff(db, plan["task"])
+        stage = plan["stage"]
+        if not state["block"] and not state["reserve"]:
+            runs = store.attempts(db, stage)
+            if (runs and closing.inspect_review(root, db, stage, runs[-1]["run_id"])["finished"]
+                    and _status(plan, runs[-1], _snapshot(root, plan["required"]))[0] == "passed"):
+                raise ValueError("该阶段已收尾，请先建立新任务或修订需求")
         if (reserve is None) != (until is None):
             raise ValueError("请同时说明人工范围 --reserve 和交还条件 --until")
         if handback is not None:
@@ -243,9 +254,7 @@ def review(root, *, finish=False):
         run_id = run["run_id"] if run else None
         report = closing.inspect_review(root, db, stage, run_id, create=True)
         if finish:
-            handover = store.current_handoff(db, plan["task"])
-            if handover["block"] or handover["reserve"]:
-                raise ValueError("收尾前请先核对阻塞与人工交还条件，用 handoff 记录依据")
+            _require_handover(db, plan["task"])
             state, _, _ = _status(plan, run, _snapshot(root, plan["required"]))
             if state != "passed":
                 raise ValueError("收尾需要当前修订的有效工程检查，请先 resume")
