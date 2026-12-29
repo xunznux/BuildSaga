@@ -36,7 +36,9 @@
 
 **看看用户是否真的省了时间。** 重新导入后账目准确，说明功能符合约定。用户下次对账用了多久、还需不需要逐笔检查，要等他们实际用过才知道。没有反馈时，这个问题会保留为「待验证」。
 
-**每个阶段都回头看一次。** BuildSaga 会先停下来，对照最初的目标和实际结果，检查当初的决定是否还合适。有效的做法留下，走偏的地方及时改，下一阶段再检查改动有没有用。你会得到一份内部复盘和一篇可以独立阅读的中文博客草稿。
+**每个阶段都回头看一次。** BuildSaga 会先停下来，对照最初的目标和实际结果，检查当初的决定是否还合适。有效的做法留下，走偏的地方及时改，下一阶段再检查改动有没有用。
+
+**把这次发现讲给别人听。** 除了内部复盘，你还会得到一篇可以独立阅读的中文博客草稿。技术文章会用图解带读者动手验证。比如，为什么没有重复记录，账上却少了一笔钱？读者可以跟着图追踪这笔交易，亲手试出哪一步检查漏掉了它，再验证新办法能否发现问题。
 
 **把这次经验带到下一次创造。** 下次做库存管理时，BuildSaga 可以提醒你试一试，入库单导入到一半中断了，重试会不会多算或漏算一批货？
 
@@ -62,7 +64,7 @@
 | 中断与恢复 | `AGENTS.md`、任务记录、`git diff` | 新会话读取协作规则，核对代码改动和上次测试结果，从尚未通过的用例继续。 |
 | 测试与验收 | 单元测试、集成测试、Playwright | 模拟写入一半时中断，再从界面重试，逐笔检查是否重复或遗漏。 |
 | 交付与回访 | Docker Compose、CI/CD、健康检查、用户回访 | 复现运行环境，获授权后部署，核实线上版本，再比较用户使用工具前后的对账耗时。 |
-| 复盘与复用 | 回归测试、Markdown 博客草稿、可复用脚本 | 记录误判原因，提取中断重试的测试步骤，让库存项目按自己的规则验证。 |
+| 复盘与复用 | 回归测试、Markdown 技术博客草稿、可复用脚本 | 用架构图、流程图、数据流转图和示例图讲清漏检原因，提取库存项目可复用的重试测试。 |
 
 [返回中文开头](#中文) · [English](#english)
 
@@ -98,7 +100,9 @@ You can start with a specific request, tell BuildSaga what interests you and how
 
 **Check whether people actually save time.** Accurate records after a retry show that the feature works as agreed. How long does reconciliation take now? Do people still check every entry? Those questions stay open until someone uses the product and reports back.
 
-**Pause at the end of each stage.** BuildSaga would compare the results with your original goal and revisit earlier decisions. Keep what worked, correct what went off course, and check the effects in the next stage. You’d get a private retrospective and a separate, standalone blog draft in Chinese.
+**Pause at the end of each stage.** BuildSaga would compare the results with your original goal and revisit earlier decisions. Keep what worked, correct what went off course, and check the effects in the next stage.
+
+**Share what you learned.** Alongside the private retrospective, you’d get a standalone blog draft in Chinese. Technical posts would use diagrams to guide readers through an experiment. How could a ledger with no duplicates still be missing a payment? Readers could trace that transaction, see which check missed it, and try the new check themselves.
 
 **Bring the lesson to the next project.** Later, while building an inventory tool, you could revisit the same failure. If an import stops halfway through, could retrying count a shipment twice or lose it entirely?
 
@@ -124,6 +128,6 @@ Here’s one possible workflow for the statement importer. The tools illustrate 
 | Session recovery | `AGENTS.md`, task records, `git diff` | Read project instructions, check changes against the last test run, and resume with the outstanding cases. |
 | Testing and acceptance | Unit and integration tests, Playwright | Interrupt a write halfway through, retry through the UI, and check each record for duplicates or omissions. |
 | Delivery and follow-up | Docker Compose, CI/CD, health checks, user interviews | Reproduce the environment, deploy with approval, verify the live version, and compare reconciliation times before and after adoption. |
-| Retrospective and reuse | Regression tests, Markdown blog drafts, reusable scripts | Explain false matches and extract a retry test that the inventory project can adapt to its own rules. |
+| Retrospective and reuse | Regression tests, technical blog drafts in Markdown, reusable scripts | Use architecture diagrams, flowcharts, data flow diagrams, and illustrated examples to show why the omission went undetected. Extract a retry test the inventory project can adapt. |
 
 [Back to English](#english) · [中文](#中文)

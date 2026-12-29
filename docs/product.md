@@ -49,9 +49,24 @@
 
 > **BuildSaga**　我回看了最初的两条自动检查。把 C 从结果里拿掉，「编号不重复」和「同额的 A、B 都在」依然通过。人工逐笔核对能发现这种遗漏。我会保留原检查，把逐笔核对也加进自动测试，再用缺 C 和完整的两份样本复验。
 
-每次收尾都会留下两份本地材料。**内部复盘**记录证据、纠偏、保留的优点和复验时机。**中文博客草稿**面向没跟过项目的读者，讲清一个具体问题，例如《为什么“没有重复”也可能丢了账》。公开发布另行决定。
+每次收尾都会留下两份本地材料。**内部复盘**记录证据、纠偏、保留的优点和复验时机。**中文博客草稿**面向没跟过项目的读者，讲清一个具体问题、方案取舍、实践结果、局限和下一步。市场调研和产品设计等主题可以用用户旅程图或方案对比图解释判断。公开发布另行决定。
 
 下一阶段开始时会接回这些改进，结束时报告效果。如果新做法增加了负担却没有改善结果，可以撤销。还没碰到合适的验证场景，就保留为待验证。
+
+### 一篇技术博客要让读者看懂什么
+
+技术文章必须用图和文字讲清机制与实例。假设要写一篇文章，解释为什么没有重复记录，账单却少了一笔。读者应该能沿着同一组样本看懂检查为何失效，再动手复验。下表以计划中的导入器为例。
+
+| 图解 | 读者要弄清的问题 | 账单案例中画什么 |
+| --- | --- | --- |
+| 架构图 | 哪些组件负责写入，谁来核对？ | 导入器把记录写到账本。核对程序分别读取原始账单和账本，避免只看写入结果。 |
+| 流程图 | 中断和失败后怎么走？ | 写入 A 后中断。重试两次，每次都核对编号和出现次数。发现差异就列出明细，两次都匹配才通过。 |
+| 数据流转图 | 哪条数据在哪一步出现差异？ | 从原始账单按编号提取 A、B、C，与账本中的 A、B 比对，差异报告列出缺失的 C。 |
+| 示例图 | 哪个反例能区分两种检查？ | 并排展示完整和缺 C 的结果。原两项检查都通过，新增的编号比对只在缺 C 时失败。 |
+
+可以合图。某个视角确实不适用时，在复盘中说明原因，换用时序图、状态图或实测对比图等。验收看图解能否帮读者解释问题，不按图数打分。
+
+正文要在图旁讲清关键一步。例如，查重只能检查已经写入的记录，所以找不到从未写入的 C。文章要给出复验所需的环境、输入、关键代码或操作步骤和可核对的输出，区分设计预期、模拟结果与实测。这个例子只比对编号，金额写错仍可能通过，验收完整账单还要核对各字段。
 
 ### 下一个项目，检验学到了什么
 
@@ -79,7 +94,9 @@
 | 2 · 从问题到本地产品 | 从模糊问题出发，走完选题、设计、开发、需求变化和本地交付。 | 用真实界面、服务和数据库重放账单案例。故意漏跑、跳过或让关键测试失败，都不能报告全部通过。 |
 | 3 · 把经验用到别处 | 在独立库存项目中试用前面阶段留下的检查方法。 | 先用错误实现触发失败，修复后通过，并明确哪些原有业务规则不能照搬。 |
 
-**每个阶段都要验收复盘。** 从第一阶段起，能追溯一项决定的依据，找到独立草稿，并在下一阶段找回尚待验证的改进。重复收尾不生成重复稿，也不覆盖人工修改。工程结果和复盘完成情况分开报告。
+**每个阶段都要验收复盘。** 从第一阶段起，能追溯一项决定的依据，找到独立草稿，并在下一阶段找回尚待验证的改进。重复收尾不生成重复稿，也不覆盖人工修改。
+
+**单独检查技术文章的图文。** 打开草稿，确认手机和桌面上图示清晰、有替代文本，按正文步骤复验并核对图中数据。用缺图、空图、图文矛盾或步骤无法复现的技术稿试验，每种都应标为待补。分别报告工程结果、内部复盘和博客草稿的状态。
 
 三个阶段合起来才是首版目标。首版在本地工作区里一次推进一项任务，支持有明确范围的公开资料调研和可复现的本地交付。多平台持续采集、全天候执行、生产环境自动部署和团队控制台留待后续验证。
 
@@ -138,9 +155,24 @@ Whenever a stage yields a result, from a research finding or design decision to 
 
 > **BuildSaga**　I revisited our first two automated checks. With C removed, the IDs were still unique, and A and B were both present. Comparing each record by hand would catch the omission. I’ll keep both checks, automate the full comparison, and rerun it with C missing and with all three records present.
 
-Each stage produces two local documents. A **private retrospective** records the evidence, what to keep or change, and when to check the effects. A **standalone blog draft in Chinese** explains one question for someone new to the project, such as how a duplicate-free ledger can still be missing a transaction. Publication is a separate decision.
+Each stage produces two local documents. A **private retrospective** records the evidence, what to keep or change, and when to check the effects. A **standalone blog draft in Chinese** walks someone new to the project through one problem, trade-offs, results, limitations, and next steps. Market research and product design posts might use a user journey map or a visual comparison of options to explain a decision. Publication is a separate decision.
 
 The next stage picks up these changes at the start and reports their effects at the end. A change that adds work without improving results can be rolled back. If the right test hasn’t come up yet, the result stays open.
+
+### What readers should learn from a technical post
+
+Technical posts must use diagrams and prose to explain how something works through a concrete example. How could a ledger with no duplicates still be missing a payment? Readers should be able to follow the same sample throughout, see why a check missed the problem, and reproduce it. Here’s how a post about the proposed importer could do that.
+
+| Illustration | Reader’s question | What to show in the statement example |
+| --- | --- | --- |
+| Architecture diagram | Which component writes the records, and which verifies them? | The importer writes to the ledger. The verifier reads both the original statement and the ledger so it can check the result against an independent source. |
+| Flowchart | What happens after an interruption or a failed check? | Interrupt the import after writing A. Retry twice, comparing IDs and counts after each retry. Report any differences. Both comparisons must pass. |
+| Data flow diagram | Where do the records diverge? | Extract IDs A, B, and C from the statement. Compare them with A and B in the ledger. The report lists C as missing. |
+| Illustrated example | Which case exposes the difference between checks? | Show the complete ledger and the one missing C side by side. Both pass the original two checks. Only the ledger missing C fails the new ID comparison. |
+
+One illustration can answer several questions. If a question doesn’t apply, explain why in the retrospective and use a more suitable illustration, such as a sequence diagram, a state diagram, or a chart comparing measurements. Judge whether readers can explain the problem from the illustrations. There’s no figure quota.
+
+Explain the key step next to the diagram. A uniqueness check sees only the records in the ledger, so it can’t detect a missing C. Give readers the environment, inputs, essential code or steps, and outputs they can check. Distinguish design expectations, simulations, and measurements. This example checks IDs alone. An incorrect amount could still pass, so accepting the full importer requires checking the other fields too.
 
 ### Test the lesson on the next project
 
@@ -168,7 +200,9 @@ A single Codex skill guides research, design, coding, and explanation. A small l
 | 2 · Deliver locally | Take a rough problem through discovery, design, implementation, a change of requirements, and delivery. | Replay the statement example through a real interface, service, and database. Missing, skipped, or failing required tests must prevent an all-clear. |
 | 3 · Apply a lesson elsewhere | Try a check from an earlier stage in a separate inventory project. | Demonstrate a failure on a deliberately faulty implementation, pass after the fix, and identify which business rules cannot transfer. |
 
-**Review every stage from the first one onward.** A reader should be able to trace a decision to its evidence, find the standalone draft, and recover pending improvements in the next stage. Repeating the review must preserve human edits and avoid duplicate drafts. Track review completion separately from engineering results.
+**Review every stage from the first one onward.** A reader should be able to trace a decision to its evidence, find the standalone draft, and recover pending improvements in the next stage. Repeating the review must preserve human edits and avoid duplicate drafts.
+
+**Check technical posts separately.** Open the draft, check that the diagrams are legible on phones and desktops and have alt text, then follow the steps and compare the results with the data in the diagrams. Try technical drafts with missing or empty diagrams, conflicting text and visuals, or steps that can’t be reproduced. Each should be marked incomplete. Report engineering results, the retrospective, and the blog draft separately.
 
 All three stages make up the first release. Start with one active task at a time in a local workspace, focused public research, and reproducible local delivery. Continuous data collection, unattended background work, automated production deployments, and a team dashboard can wait.
 
