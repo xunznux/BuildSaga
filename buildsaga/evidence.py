@@ -65,7 +65,7 @@ def _test_id(case: ET.Element) -> str:
     return nodeid
 
 
-def _parse_report(data: bytes, run: str) -> dict[str, str]:
+def _parse_report(data: bytes, run: str, diagnostics=None) -> dict[str, str]:
     """Accept only the single-suite report emitted by this invocation."""
     if b"<!DOCTYPE" in data:
         raise ValueError("invalid report")
@@ -78,6 +78,7 @@ def _parse_report(data: bytes, run: str) -> dict[str, str]:
     ):
         raise ValueError("wrong run or unexpected suite structure")
     observed = {}
+    failures = []
     for case in suite.findall("testcase"):
         nodeid = _test_id(case)
         status = [
@@ -87,6 +88,9 @@ def _parse_report(data: bytes, run: str) -> dict[str, str]:
         if nodeid in observed or len(status) > 1 or (status and status[0] not in _OUTCOMES):
             raise ValueError("ambiguous testcase")
         observed[nodeid] = _OUTCOMES[status[0]] if status else "passed"
+        if diagnostics is not None and observed[nodeid] in ("failed", "error") and len(failures) < 10:
+            message = case.find(status[0]).get("message", "")
+            failures.append((nodeid, message))
     counts = Counter(observed.values())
     totals = {
         "tests": len(observed), "errors": counts["error"],
@@ -94,10 +98,14 @@ def _parse_report(data: bytes, run: str) -> dict[str, str]:
     }
     if any(suite.get(key) != str(count) for key, count in totals.items()):
         raise ValueError("inconsistent testcase counts")
+    # Release details only after the whole report has been validated. Never
+    # include them in the persistent result, even on a failed check.
+    if diagnostics is not None:
+        diagnostics.extend(failures)
     return observed
 
 
-def run_pytest(root: Path, required: list[str], *, timeout: int = 120) -> dict:
+def run_pytest(root: Path, required: list[str], diagnostics=None, *, timeout: int = 120) -> dict:
     """Run the whole project. Only persist the verdict, IDs and report digest."""
     result = {
         "passed": False, "exit_code": None,
@@ -154,7 +162,7 @@ def run_pytest(root: Path, required: list[str], *, timeout: int = 120) -> dict:
         return dict(result, reason="JUnit 报告超过 16 MiB，请精简报告内容")
     result["report_sha256"] = sha256(data).hexdigest()
     try:
-        observed = _parse_report(data, run)
+        observed = _parse_report(data, run, diagnostics)
     except (ET.ParseError, ValueError):
         return dict(result, reason="报告损坏、过期或用例记录冲突，请核对本次测试并重新运行")
 

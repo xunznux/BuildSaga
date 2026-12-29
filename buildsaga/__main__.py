@@ -38,6 +38,8 @@ def parser():
     handoff.add_argument("--unblock", help="阻塞已解除的依据")
     handoff.add_argument("--next", help="可以独立推进的事项")
     check = commands.add_parser("check", help="在可信项目中运行完整 pytest 并核验必测项")
+    check.add_argument("--show-failures", action="store_true",
+                       help="将本次前 10 项失败或错误的标识与消息摘要写到 stderr，可能含敏感数据")
     check.add_argument("--hypothesis", default="", help="修复后重试的依据")
     check.add_argument("--reopen", default="", help="暂停后追加一次重试的依据")
     resolve = commands.add_parser("resolve", help="确认执行已停止，记录中断现场，不重跑")
@@ -91,7 +93,17 @@ def dispatch(args):
     if args.command == "revisit":
         closing.revisit(root, args.stage, args.outcome, args.evidence)
         return workflow.resume(root)
-    return workflow.check(root, hypothesis=args.hypothesis, reopen=args.reopen)
+    diagnostics = [] if args.show_failures else None
+    data = workflow.check(root, hypothesis=args.hypothesis, reopen=args.reopen, diagnostics=diagnostics)
+    for nodeid, message in diagnostics or ():
+        print(f"pytest  {_excerpt(nodeid)}  {_excerpt(message)}", file=sys.stderr)
+    return data
+
+
+def _excerpt(value: str) -> str:
+    """Bound terminal output and keep test-controlled escape sequences inert."""
+    text = "".join(char if char.isprintable() else " " for char in value[:240])
+    return text + ("…" if len(value) > 240 else "")
 
 
 _LABELS = {

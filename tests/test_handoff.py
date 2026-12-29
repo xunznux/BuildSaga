@@ -162,3 +162,29 @@ def test_failure_outside_required_cases_is_visible_but_private(repo):
     stale = cli(repo, "resume")
     assert stale["status"] == "stale" and stale["outside_failures"] == 1
     assert "上次的缺口" in stale["next"]
+
+
+def test_opt_in_failure_details_only_reach_stderr_for_one_run(repo):
+    plan(repo)
+    (repo / "test_ledger.py").write_text(TESTS + """
+def test_private_merchant():
+    print("captured output")
+    assert False, "private assertion"
+
+def test_other(missing_fixture):
+    pass
+""")
+    proc = subprocess.run(
+        [sys.executable, "-m", "buildsaga", "--json", "-C", repo, "check", "--show-failures"],
+        cwd=ROOT, capture_output=True, text=True,
+    )
+    assert proc.returncode == 1
+    result = json.loads(proc.stdout)
+    assert result["cases"] == PASS and result["outside_failures"] == 2
+    assert "test_private_merchant" in proc.stderr and "private assertion" in proc.stderr
+    assert "test_other" in proc.stderr and "captured output" not in proc.stderr
+    history = cli(repo, "history")
+    assert len(history["runs"]) == 1
+    for value in ("private assertion", "test_private_merchant", "test_other", "captured output"):
+        assert value not in proc.stdout and value not in str(history)
+        assert value.encode() not in (repo / ".buildsaga/local/state.sqlite").read_bytes()

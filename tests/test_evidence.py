@@ -191,3 +191,34 @@ def pytest_sessionfinish(session):
     assert not result["passed"]
     assert result["exit_code"] == 0
     assert result["cases"] == {FIRST: "invalid", SECOND: "invalid"}
+
+
+def test_failure_excerpts_are_bounded_and_only_use_valid_reports(tmp_path):
+    from buildsaga.__main__ import _excerpt
+
+    excerpt = _excerpt("第一行\n\x1b[2J\u202e" + "a" * 300)
+    assert excerpt.isprintable() and len(excerpt) == 241 and excerpt.endswith("…")
+    (tmp_path / "test_sample.py").write_text(
+        "def test_first(): assert False\n"
+        + "".join(f"def test_other_{i}(): assert False\n" for i in range(12))
+    )
+    details = []
+    result = run_pytest(tmp_path, [FIRST], diagnostics=details)
+    assert len(details) == 10 and details[0][0] == FIRST
+    assert result["outside_failures"] == 12
+    (tmp_path / "conftest.py").write_text("""
+import pytest
+from xml.etree import ElementTree as ET
+
+@pytest.hookimpl(wrapper=True)
+def pytest_sessionfinish(session):
+    yield
+    path = session.config.option.xmlpath
+    tree = ET.parse(path)
+    tree.getroot()[0].set("failures", "0")
+    tree.write(path)
+""")
+    details = []
+    result = run_pytest(tmp_path, [FIRST], diagnostics=details)
+    assert result["cases"][FIRST] == "invalid"
+    assert not details and result.get("outside_failures") is None

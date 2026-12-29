@@ -211,7 +211,7 @@ def resume(root: Path, *, progress=False) -> dict:
         }
 
 
-def check(root: Path, *, hypothesis: str = "", reopen: str = "") -> dict:
+def check(root: Path, *, hypothesis: str = "", reopen: str = "", diagnostics=None) -> dict:
     with store.database(root, write=True) as db:
         plan = _plan(db)
         store.ensure_idle(db)
@@ -231,7 +231,7 @@ def check(root: Path, *, hypothesis: str = "", reopen: str = "") -> dict:
         run_id = store.begin(db, plan["stage"], before, hypothesis)
 
     # A crash leaves an open attempt. Recovery must not repeat a command.
-    result = run_pytest(root, plan["required"])
+    result = run_pytest(root, plan["required"], diagnostics)
     if reopen:
         result["reopen"] = reopen
     result["during"] = _diff(before, _snapshot(root, plan["required"]))
