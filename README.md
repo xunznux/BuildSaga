@@ -12,7 +12,7 @@
 
 **BuildSaga 是为独立开发者设计的 AI 研发助手。** 我们希望它能帮你把一个模糊的想法做成真正有人用的产品，也能把开发过程中的取舍、失败和发现，变成下一个项目用得上的经验。
 
-**M2 本地预览版**可通过 [Codex Skill](skills/buildsaga/SKILL.md) 或命令行记录需求修订、交接分工、核验 pytest、查看进度和复盘。我们用它交付了一个[本地账单导入实验](examples/statement/README.md#中文)。跨项目经验迁移和实际效率收益仍待验证。
+**M3 本地预览版**支持[项目接手、分工与进度核对](docs/usage.md#中文)，还可[把检查方法带到另一个项目](docs/transfer.md#中文)。账单和库存案例已在本地以合成数据验证。下文的远期体验仍是设计目标，真实用户收益有待检验。
 
 我喜欢这个名字的原因是，它能够同时容纳我们想做的三件事。
 
@@ -31,6 +31,8 @@ uv run --locked --extra test python examples/handoff.py
 演示会在临时仓库里重试一张账单。第二条检查被跳过时，pytest 返回 0，BuildSaga 仍会指出缺口。再模拟一次人工编辑，换进程接手、补齐样本、复现漏账、修复后重验。演示结束会自动清理临时仓库。
 
 想试交付成果，可以用 Python 3.11 以上版本执行 `python examples/statement/server.py`，打开[本地账本](http://127.0.0.1:8765/)，连续两次导入示例，确认三笔合计 118.20 元。仅使用合成数据。
+
+运行 `uv run --locked --extra test python examples/transfer.py`。同一张入库单上有两行茶叶，前一次只记入 5 件货物，改正后记全 10 件。[查看迁移实验](docs/transfer.md#中文)
 
 [在自己的项目里使用](docs/usage.md#中文) · [查看演示代码](examples/handoff.py)
 
@@ -90,7 +92,7 @@ uv run --locked --extra test python examples/handoff.py
 
 **BuildSaga is an AI assistant for independent developers.** Our goal is to help you turn a rough idea into a product people use and carry what you learn from each decision, setback, and discovery into your next project.
 
-Use the **M2 local preview** via the [Codex skill](skills/buildsaga/SKILL.md) or CLI to track requirement revisions, hand off work, verify pytest results, inspect progress, and review each stage. We used it to deliver a [local statement import experiment](examples/statement/README.md#english). Reuse across projects and productivity gains remain unverified.
+The **M3 local preview** supports [handoff and progress tracking](docs/usage.md#english) and [testing a lesson in another project](docs/transfer.md#english). We verified the statement and inventory examples locally with synthetic data. The longer-term experience below remains a proposal. User outcomes are still open questions.
 
 I like the name because it captures three things we want to do.
 
@@ -109,6 +111,8 @@ uv run --locked --extra test python examples/handoff.py
 The demo retries a statement import in a temporary repository. When a required test skips, pytest exits with 0 and BuildSaga flags the gap. A fresh process then detects a manual edit. Restoring the sample exposes a missing payment. The demo fixes the bug, reruns the checks, and cleans up the temporary repository.
 
 To try the delivered example, run `python examples/statement/server.py` with Python 3.11 or later. Open the [local ledger](http://127.0.0.1:8765/) and import the sample twice. Expect three entries totaling ¥118.20. Use synthetic data only.
+
+Run `uv run --locked --extra test python examples/transfer.py`. A receipt with two tea lines exposes a missing entry. The corrected version records all 10 units instead of 5. [Explore the transfer experiment](docs/transfer.md#english)
 
 [Use it in your project](docs/usage.md#english) · [Demo source](examples/handoff.py)
 

@@ -1,4 +1,4 @@
-# BuildSaga · M2
+# BuildSaga · M3
 
 [中文](#中文) · [English](#english) · [BuildSaga](../README.md)
 
@@ -53,6 +53,8 @@ buildsaga handoff auto --handback "编辑者已交还，页面修改已核对"
 - 需求变动用 `revise`，参数与 `plan` 相同，另加 `--reason`。保留所有旧必测项，新版本另行核验。用 `history` 查以前的计划、运行、复盘和复验决定。
 - 首次失败后最多再修两轮。相同条件连续两次同样失败会提前暂停。仅当有新依据或额外预算时，在新假设之外加 `--reopen "恢复理由"` 追加一次。
 - 用 `review` 创建本地阶段目录，查看运行号和缺口。按[写作与审读说明](../skills/buildsaga/references/review.md)准备内部复盘、中文图文稿和图源，审读后运行 `review --finish`。程序验证文件、关联和变更，内容由 Codex 或人审读。完成后可建立下一项任务，用 `revisit t1-r1 kept --evidence "反例与实测结果"` 记录复验。结论也可为 `reverted` 或 `deferred`。
+
+[跨项目验证指南](transfer.md#中文)介绍如何使用 `lesson` 和 `adopt` 将检查方法与另一仓库中的失败和修正记录关联。首次采用将目标库升级到 v3。
 
 ### 本地数据与限制
 
@@ -113,6 +115,8 @@ Before sign-off, use `revisit` to record a result or a reason to defer each prev
 - To revise a goal, use `revise` with the same arguments as `plan`, plus `--reason`. Retain all existing required tests and verify the new revision. Use `history` to inspect plans, attempts, reviews and follow-ups.
 - Two repair attempts are allowed after an initial failure. The same failure twice under unchanged conditions pauses retries early. Only with new evidence or additional authorization, add `--reopen "Reason to resume"` alongside a fresh hypothesis to allow one more attempt.
 - Use `review` to prepare the local stage directory and see the run ID and gaps. Follow the [writing and review instructions](../skills/buildsaga/references/review.md) for the private retrospective, illustrated Chinese article and figures. Codex or a person reviews the content. Run `review --finish` to check files, evidence and freshness. Start a new plan and record the result of a previous improvement with `revisit t1-r1 kept --evidence "Counterexample and result"`. Other outcomes are `reverted` and `deferred`.
+
+See [cross-project verification](transfer.md#english) for `lesson` and `adopt`, and how to link a method with a failure and a fix in another repository. First adoption upgrades the target store to v3.
 
 ### Local data and limits
 
