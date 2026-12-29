@@ -27,7 +27,36 @@ header .line { min-height: 72px; }
   stroke-linejoin: round;
 }
 
-h1 { font-size: clamp(26px, 3vw, 34px); margin-top: clamp(22px, 5vh, 60px); }
+.heading { margin-top: clamp(22px, 5vh, 60px); }
+h1 { font-size: clamp(26px, 3vw, 34px); }
+#accounts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  width: 270px;
+  margin: 0;
+  padding: 4px;
+  min-width: 0;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: #e9f0ed;
+}
+#accounts legend { position: absolute; clip-path: inset(50%); }
+#accounts label { position: relative; }
+#accounts input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer; }
+#accounts span {
+  display: block;
+  padding: 8px 0;
+  border-radius: 8px;
+  color: var(--muted);
+  text-align: center;
+  font-size: 14px;
+  font-weight: 600;
+}
+#accounts input:enabled:not(:checked):hover + span { color: var(--green); background: white; }
+#accounts input:checked + span { color: white; background: var(--green); }
+#accounts input:focus-visible + span { outline: 3px solid #16836f; outline-offset: 2px; }
+#accounts input:disabled, #file:disabled { cursor: default; }
+#accounts:disabled, #drop:has(:disabled) { opacity: .65; }
 .intro { color: var(--muted); margin: 5px 0 26px; }
 .workspace { display: grid; grid-template-columns: minmax(310px, 1fr) 2fr; gap: 22px; align-items: start; margin-bottom: 40px; }
 section {
@@ -123,6 +152,7 @@ tr + tr td { border-top: 1px solid var(--rule); }
   margin: 14px 0;
 }
 #result.warning, #issues { background: #fff6e5; color: #804500; }
+#result { text-wrap: balance; }
 [role="alert"] { background: #fff0ed; color: #9c331e; }
 #issues ul { margin: 0; list-style: none; padding: 0; }
 #issues li { border-top: 1px solid #f1d9ae; padding-top: 10px; margin-top: 10px; font-weight: 600; }
@@ -137,6 +167,9 @@ tr + tr td { border-top: 1px solid var(--rule); }
   #empty { padding: 32px 0; }
 }
 @media (max-width: 570px) {
+  .heading { flex-direction: column; align-items: stretch; gap: 12px; }
+  #accounts { width: 100%; }
+  .intro { margin-top: 10px; }
   thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
   tr { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; padding: 14px 0; }
   td { padding: 0; }

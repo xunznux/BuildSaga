@@ -25,8 +25,16 @@
     </div>
   </header>
   <main class="wrap">
-    <h1>账单导入</h1>
-    <p class="intro">以交易编号核对账目。重复导入会跳过相同记录，遇到冲突保留原账。</p>
+    <div class="line heading">
+      <h1>账单导入</h1>
+      <fieldset id="accounts">
+        <legend>选择目标账户</legend>
+        <label><input type="radio" name="account" value="default" checked><span>默认</span></label>
+        <label><input type="radio" name="account" value="daily"><span>日常</span></label>
+        <label><input type="radio" name="account" value="travel"><span>旅行</span></label>
+      </fieldset>
+    </div>
+    <p class="intro">先选账户，再导入文件。同一账户内按编号核对，重复记录会跳过，冲突时保留原账。</p>
     <div class="workspace">
       <section aria-labelledby="source">
         <h2 id="source">导入文件</h2>
@@ -62,7 +70,7 @@
       </section>
       <section aria-labelledby="ledger">
         <div class="line">
-          <h2 id="ledger">账本明细 <span id="count">—</span></h2>
+          <h2 id="ledger" aria-live="polite"><span id="active-account">默认账户</span> <span id="count">—</span></h2>
           <button id="refresh" type="button">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 9a8.5 8.5 0 1 0-1 8m1-14v6h-6"/></svg>
             刷新
@@ -80,7 +88,7 @@
           </thead>
           <tbody id="entries"></tbody>
         </table>
-        <div id="total" hidden>账本合计 <strong id="sum"></strong></div>
+        <div id="total" hidden>当前账户合计 <strong id="sum"></strong></div>
         <div id="empty" role="status">正在读取账本…</div>
       </section>
     </div>

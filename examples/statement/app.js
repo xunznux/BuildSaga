@@ -2,9 +2,23 @@
 
 const $ = (id) => document.getElementById(id);
 const form = document.querySelector("form");
+const accounts = Array.from($("accounts").querySelectorAll("input"));
+let account = "default";
 let selected;
 let busy = false;
+let ready = false;
 const whole = new Intl.NumberFormat("zh-CN");
+
+function endpoint(action) {
+  const base = account === "default" ? "/api" : "/api/accounts/" + account;
+  return base + "/" + action;
+}
+
+function checkAccount(data) {
+  // The original default ledger has no account field.
+  if (account === "default" && data.account === undefined) return;
+  if (data.account !== account) throw new Error("账户不匹配");
+}
 
 function amount(cents) {
   const absolute = BigInt(cents < 0 ? -cents : cents);
@@ -19,13 +33,14 @@ function message(id, text = "") {
 
 function setBusy(value) {
   busy = value;
-  for (const element of form.elements) element.disabled = value;
+  $("accounts").disabled = value;
+  for (const element of form.elements) element.disabled = value || !ready;
   $("refresh").disabled = value;
-  $("submit").disabled = value || !selected;
+  $("submit").disabled = value || !ready || !selected;
 }
 
 function selectFile(file) {
-  if (!file) return;
+  if (!file || !ready) return;
   $("file").value = "";
   const valid = file.size > 0 && file.size <= 1024 * 1024;
   selected = valid ? file : null;
@@ -40,7 +55,7 @@ function selectFile(file) {
 $("file").onchange = (event) => selectFile(event.target.files[0]);
 $("drop").ondragover = (event) => {
   event.preventDefault();
-  if (!busy) $("drop").classList.add("active");
+  if (ready && !busy) $("drop").classList.add("active");
 };
 $("drop").ondragleave = () => $("drop").classList.remove("active");
 $("drop").ondrop = (event) => {
@@ -80,15 +95,27 @@ function display(entries) {
 }
 
 async function readLedger() {
-  $("result").hidden = $("issues").hidden = true;
+  ready = false;
   setBusy(true);
+  $("result").hidden = $("issues").hidden = true;
+  $("issues").querySelector("ul").replaceChildren();
+  $("inserted").textContent = $("skipped").textContent = $("conflicts").textContent = "";
+  $("entries").replaceChildren();
+  $("total").hidden = true;
+  $("sum").textContent = "";
+  $("count").textContent = "—";
+  message("empty", "正在读取账本…");
+  message("read-error");
   try {
-    const response = await fetch("/api/entries", {cache: "no-store"});
+    const response = await fetch(endpoint("entries"), {cache: "no-store"});
     if (!response.ok) throw new Error();
-    display((await response.json()).entries);
+    const data = await response.json();
+    checkAccount(data);
+    display(data.entries);
+    ready = true;
   } catch {
     message("empty");
-    message("read-error", "无法获取最新账目，请检查本地服务后刷新。");
+    message("read-error", "无法核实当前账户的账目，已暂停导入。请检查本地服务后刷新。");
   } finally {
     setBusy(false);
   }
@@ -118,13 +145,13 @@ function report({entries, inserted, skipped, conflicts}) {
 
 form.onsubmit = async (event) => {
   event.preventDefault();
-  if (!selected || busy) return;
+  if (!selected || busy || !ready) return;
   setBusy(true);
   message("error");
   $("result").hidden = $("issues").hidden = true;
   $("submit").textContent = "正在导入…";
   try {
-    const response = await fetch("/api/import", {
+    const response = await fetch(endpoint("import"), {
       method: "POST",
       headers: {"Content-Type": "text/csv", "X-Statement": "1"},
       body: selected,
@@ -136,6 +163,7 @@ form.onsubmit = async (event) => {
       await readLedger();
       return;
     }
+    checkAccount(data);
     report(data);
     $("submit").textContent = "再次导入";
   } catch {
@@ -148,4 +176,35 @@ form.onsubmit = async (event) => {
 };
 
 $("refresh").onclick = readLedger;
-readLedger();
+
+async function switchAccount(radio) {
+  const keyboard = radio.matches(":focus-visible");
+  radio.checked = true;
+  account = radio.value;
+  $("active-account").textContent = radio.nextElementSibling.textContent + "账户";
+  selected = null;
+  $("file").value = "";
+  $("filename").textContent = "选择 CSV 文件";
+  $("hint").textContent = "或将文件拖到这里";
+  $("submit").textContent = "开始导入";
+  message("error");
+  await readLedger();
+  if (keyboard && document.activeElement === document.body) radio.focus();
+}
+
+const storageKey = "statement.account";
+$("accounts").onchange = (event) => {
+  try {
+    sessionStorage.setItem(storageKey, event.target.value);
+  } catch {
+    // The account remains usable when the browser disables storage.
+  }
+  switchAccount(event.target);
+};
+let saved;
+try {
+  saved = sessionStorage.getItem(storageKey);
+} catch {
+  // Start in the default account.
+}
+switchAccount(accounts.find(radio => radio.value === saved) || accounts[0]);
