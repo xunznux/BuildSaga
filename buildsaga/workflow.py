@@ -233,6 +233,13 @@ def check(root: Path, *, hypothesis: str = "", reopen: str = "") -> dict:
         result["reopen"] = reopen
     result["during"] = _diff(before, _snapshot(root, plan["required"]))
     with store.database(root, write=True) as db:
+        # Preserve the evidence link even after a later revision or task.
+        if result["passed"] and not result["during"] and store.lesson(db, plan["task"]):
+            runs = store.attempts(db, plan["stage"])
+            runs[-1]["result"] = result
+            comparison = lessons.observation(db, plan, runs, "passed")
+            if comparison["state"] == "paired":
+                result["comparison"] = {k: comparison[k] for k in ("id", "failed_run", "passed_run")}
         store.finish(db, run_id, result)
     return resume(root)
 

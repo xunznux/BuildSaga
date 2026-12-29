@@ -124,6 +124,9 @@ def test_cross_project_proof(target, lesson, monkeypatch):
     assert [(r["stage"], r["binding"]["adapt"]) for r in history] == [
         ("t1-r1", ADOPT[-1]), ("t1-r2", adapted),
     ]
+    assert cli(target, "history")["runs"][1]["result"]["comparison"] == {
+        "id": lesson["id"], "failed_run": failed["run_id"], "passed_run": passed["run_id"],
+    }
 
 
 def test_export_needs_a_reviewed_case(source, lesson):
