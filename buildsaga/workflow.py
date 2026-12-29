@@ -120,6 +120,8 @@ def _status(plan, run, live):
         return "pending", "检查可能仍在运行。确认已停止并核对副作用后用 resolve 记录现场", diff
     if diff or result.get("during"):
         changed = sorted(set(diff + result.get("during", [])))
+        if not result["passed"]:
+            return "stale", "保留现有改动，先排查上次的缺口，核对断言能否识别反例，再运行 check", changed
         return "stale", "保留现有改动，核对变更后重新运行 check", changed
     if result["passed"]:
         return "passed", "必测项通过。请复核原始需求和反例，再做阶段复盘", []
@@ -204,6 +206,7 @@ def resume(root: Path, *, progress=False) -> dict:
             "started": run["started"] if run else None, "ended": run["ended"] if run else None,
             "tested_head": run["snapshot"]["head"] if run else None,
             "cases": result.get("cases", {}), "exit_code": result.get("exit_code"),
+            "outside_failures": result.get("outside_failures"),
             "observation": result.get("reason"), "report_sha256": result.get("report_sha256"),
         }
 

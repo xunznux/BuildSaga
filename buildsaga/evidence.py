@@ -159,6 +159,10 @@ def run_pytest(root: Path, required: list[str], *, timeout: int = 120) -> dict:
         return dict(result, reason="报告损坏、过期或用例记录冲突，请核对本次测试并重新运行")
 
     result["cases"] = {name: observed.get(name, "missing") for name in required}
+    result["outside_failures"] = sum(
+        state in ("failed", "error") for name, state in observed.items()
+        if name not in result["cases"]
+    )
     if "missing" in result["cases"].values():
         return dict(result, reason="必测用例未出现在报告中，请核对标识与收集条件")
     if "skipped" in result["cases"].values():

@@ -140,6 +140,9 @@ def summary(data, *, show_review=False):
         if data["status"] == "stale":
             state = f"过期 ({state})"
         lines.append(f"  {state:12} {item}")
+    if count := data.get("outside_failures"):
+        prefix = "上次（已过期）" if data["status"] == "stale" else "上次"
+        lines.append(f"{prefix}必测清单外有 {count} 项失败或出错")
     if data.get("observation") and data["observation"] != data["next"]:
         lines.append("上次  " + data["observation"])
     if report := data.get("review"):

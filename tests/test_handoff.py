@@ -141,3 +141,24 @@ def test_resume_marks_previous_pass_stale_without_rewriting_local_edits(repo):
     assert git(repo, "show", ":index.html") == staged
     for path, content in edits.items():
         assert path.read_bytes() == content
+
+
+def test_failure_outside_required_cases_is_visible_but_private(repo):
+    plan(repo)
+    (repo / "test_ledger.py").write_text(
+        TESTS + "\ndef test_private_merchant(): assert False, 'private assertion'\n"
+    )
+    result = cli(repo, "check", code=1)
+    assert result["status"] == "failed" and result["cases"] == PASS
+    assert result["outside_failures"] == 1
+    summary = subprocess.check_output(
+        [sys.executable, "-m", "buildsaga", "-C", repo, "resume"], cwd=ROOT, text=True,
+    )
+    assert "必测清单外" in summary and "1 项" in summary
+    for data in [summary, result, cli(repo, "history")]:
+        assert "private_merchant" not in str(data)
+        assert "private assertion" not in str(data)
+    (repo / "page.html").write_text("edit")
+    stale = cli(repo, "resume")
+    assert stale["status"] == "stale" and stale["outside_failures"] == 1
+    assert "上次的缺口" in stale["next"]
