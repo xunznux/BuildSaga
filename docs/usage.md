@@ -32,6 +32,22 @@ buildsaga --json -C ./my-project resume
 
 **仅在可信且已获准的项目使用收集与核验。** 它们以当前用户权限运行。参数名可能包含样本原值。选中的标识会显示并写入本地历史，先确认可以保存，必要时在 pytest 使用脱敏的 `ids=`。收集成功仅表示建立了待验清单。后续加用例不会自动改变清单，旧用例删除仍会报缺失。`check` 会运行整个套件，另需拿真实入口核对目标。
 
+### 核对交付文件
+
+项目已经有计划和对应测试时，先构建要交付的文件，再让测试打开这份成品。假设测试会从 `dist/guide.whl` 读取使用指南。该文件受 Git 忽略，平时替换它不会改变源码检查的结果。
+
+**首次带有效交付文件启动核验会将本地记录库升级到 v5，旧客户端无法再打开。** 先备份重要的 `.buildsaga/local/`，确认后续会话能使用同版或更新的 BuildSaga。只读查询和普通首次核验不触发此次升级。
+
+```sh
+buildsaga check --artifact dist/guide.whl
+buildsaga --json resume
+```
+
+- 多个文件重复传 `--artifact`，每次传入完整清单。同一修订下省略则沿用上次清单。仅在确认验收范围改变后，用新清单替换或用 `check --no-artifacts` 重新核验并清空关联。新任务和新修订从空清单开始。历史保留。
+- 只选可公开显示并允许保存名称与摘要的普通文件。路径从 Git 根目录起算，使用 `/` 分隔。不支持隐藏路径、上级目录、链接和特殊文件。缺件会在执行测试前停止。核验会读取所选文件，包含被 Git 忽略的文件。大文件有额外开销。
+- `artifacts` 和 `history` 的 `runs[].artifacts` 保存运行前的相对路径与 SHA-256。替换内容、删除或改为链接，接手时会标记 `stale` 并在 `changed` 列出路径。核验前后观察到差异，即使事后恢复仍需重验。若只在核验结束后短暂更改又原样恢复，旧记录可能重新有效。
+- 这是几个时点的比对，无法发现两次读取之间已经撤销的更改，也无法证明测试读过成品。用[指南检查器](../examples/guidecheck/README.md#中文)等独立入口，试一次漏图、一次补齐，再核对实际导出的文件。核验通过前留下的建议会以「核验前交接」单列，继续前确认它是否仍适用。
+
 ### 四项必测都通过，为什么整套还失败
 
 例如，重试、同额、金额冲突和时间变更都通过了，另一项商户检查却失败了。BuildSaga 运行整个套件。摘要会提示「必测清单外有 1 项失败或出错」。JSON 的 `outside_failures` 表示当次有效报告中清单外失败和错误的总数。`null` 表示没有这个统计，可能是旧记录、缺少报告或报告无效。工作区变更后只能用旧数值回查。
@@ -79,7 +95,7 @@ buildsaga handoff auto --handback "编辑者已交还，页面修改已核对"
 
 检查在仓库根运行全套 pytest，使用新报告、独立缓存和默认 120 秒超时。若已有证据表明需要更长时间，可用 `buildsaga check --timeout 240` 单次指定 pytest 时限（整数秒）。`history` 的运行结果记录 `timeout`。超时后先核实残留进程与副作用再决定是否重跑。为保持范围一致，关闭第三方插件自动发现、环境中的 `PYTEST_*` 和 `addopts`。项目若依赖这些选项，请另按原流程验证。只支持常规 Python 测试标识。当前无法核验含子模块、未解决冲突或未忽略嵌套仓库的工作树。
 
-每次接手会重新核对 Git 基线、分支、索引、工作区、未忽略的新文件、显式必测文件和 Python、pytest 版本。任何变化都保守地要求重验。其他忽略文件、外部链接的目标、远程服务、其他已安装依赖和环境变量的变化无法可靠检测，请主动重验。
+每次接手会重新核对 Git 基线、分支、索引、工作区、未忽略的新文件、显式必测文件、指定交付文件和 Python、pytest 版本。任何变化都保守地要求重验。其他忽略文件、外部链接的目标、远程服务、其他已安装依赖和环境变量的变化无法可靠检测，请主动重验。
 
 ## English
 
@@ -110,6 +126,22 @@ Put `-C` and `--json` before the subcommand. The project defaults to the current
 - For a brief, keep [`--brief` with explicit `--map` entries](discovery.md#english). File collection is unavailable in this mode.
 
 **Collect and check only in trusted, authorized projects.** Both run with your permissions. Parameter IDs may include input values. Selected IDs are displayed and saved in local history. Verify them first and use safe pytest `ids=` labels if necessary. Collection leaves every item unverified. New tests do not automatically join the required list. Removed tests still show up as missing. Run `check` for the complete suite and verify the user-facing behavior separately.
+
+### Verify delivery files
+
+With a plan and tests already in place, build the file first and have a test open the actual output. Suppose the test reads a guide from `dist/guide.whl`. Git ignores the package, so replacing it normally leaves the source snapshot unchanged.
+
+**Starting the first check with valid delivery files upgrades the local store to v5. Older clients cannot open it afterward.** Back up important `.buildsaga/local/` data and make sure later sessions can use this version or newer. Read-only commands and an ordinary first check leave the store version alone.
+
+```sh
+buildsaga check --artifact dist/guide.whl
+buildsaga --json resume
+```
+
+- Repeat `--artifact` for multiple files. Specify the entire list to replace it. Omitting the option reuses the last list in this revision. When the scope changes, use a replacement list or run `check --no-artifacts` to clear it on a new check. Each new revision or task starts with an empty list. History remains available.
+- Select regular files whose paths and digests may be displayed and stored. Use Git-root-relative paths with `/` separators. Hidden paths, parent traversal, links and special files are excluded. Missing files stop the check before pytest starts. Selected files are read even when Git ignores them. Large files can add overhead.
+- `artifacts` and the `runs[].artifacts` entries in `history` map paths to pre-run SHA-256 values. Replacing the contents, deleting a file or substituting a link makes handoff report `stale` and list the path under `changed`. A difference observed across a run requires another check even after restoration. If a change happened only after the run, restoring the original may make the evidence current again.
+- Snapshots can miss transient changes between reads. A matching digest cannot tell you whether the tests read the file. Use an independent entry point such as the [guide checker](../examples/guidecheck/README.md#english) with a missing image and a restored one, then open the actual export. After a pass, earlier handoff advice appears separately so you can check whether it still applies.
 
 ### Why a suite can fail with four passing required tests
 
@@ -158,4 +190,4 @@ The Git-ignored `.buildsaga/local/` directory holds SQLite state, workspace path
 
 Checks run the full pytest suite from the repository root with a fresh report, isolated caches and a default timeout of 120 seconds. Use `buildsaga check --timeout 240` to set the pytest limit for one run in whole seconds. Run results in `history` record `timeout`. After a timeout, check for surviving processes and side effects before retrying. Plugin autoload, `PYTEST_*` variables and `addopts` are disabled. Run your project's usual validation separately if it depends on these settings. The preview targets standard Python test IDs. Submodules, unresolved conflicts and unignored nested repositories block verification.
 
-Each handoff compares Git HEAD, branch, index, worktree, unignored new files, explicitly required test files and Python and pytest versions. Any change invalidates the result. Rerun manually after changes to other ignored files, external symlink targets, remote services, other installed dependencies or environment variables.
+Each handoff compares Git HEAD, branch, index, worktree, unignored new files, explicitly required test files, selected delivery files and Python and pytest versions. Any change invalidates the result. Rerun manually after changes to other ignored files, external symlink targets, remote services, other installed dependencies or environment variables.

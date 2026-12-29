@@ -12,7 +12,7 @@
 
 **BuildSaga 是为独立开发者设计的 AI 研发助手。** 我们希望它能帮你把一个模糊的想法做成真正有人用的产品，也能把开发过程中的取舍、失败和发现，变成下一个项目用得上的经验。
 
-**0.1.0a8 本地预览版**可以[从一句想法整理首版需求](docs/discovery.md#中文)，支持[项目接手、分工与进度核对](docs/usage.md#中文)，还可[把检查方法带到另一个项目](docs/transfer.md#中文)。需求改版后，接手时就能看到哪些要求只关联了旧用例，以及要用什么反例复查。摄影交付、分账户导入账单和库存案例已在本地以合成数据验证。下文的远期体验仍是设计目标，真实用户收益有待检验。
+**0.1.0a8 本地预览版**可以[从一句想法整理首版需求](docs/discovery.md#中文)，支持[项目接手、分工与进度核对](docs/usage.md#中文)，还可[把检查方法带到另一个项目](docs/transfer.md#中文)。需求改版后，接手时就能看到哪些要求只关联了旧用例，以及要用什么反例复查。交付时可[记录实际验收的文件](docs/usage.md#核对交付文件)。安装包即使被 Git 忽略，同名替换也能在下一次接手时被发现。下文的远期体验仍是设计目标，真实用户收益有待检验。
 
 我喜欢这个名字的原因是，它能够同时容纳我们想做的三件事。
 
@@ -36,6 +36,8 @@ uv run --locked --extra test python examples/handoff.py
 摄影演示读取[预写的示例简报](examples/photo-brief.json)，用合成清单找出两场拍摄中漏交的第二张同名照片。无须提供真实照片。加上 [`--revision`](docs/discovery.md#回看为什么改了需求)，可以追踪一次暂缓和恢复，看看为什么原来的两项检查都通过了，仍会少交归档版。
 
 账单演示会在临时仓库里重试一张账单。第二条检查被跳过时，pytest 返回 0，BuildSaga 仍会指出缺口。再模拟一次人工编辑，换进程接手、补齐样本、复现漏账、修复后重验。演示结束会自动清理临时仓库。
+
+**从空项目做成的小工具。** 为了发现打包时漏掉的图片和文档，两次独立的 AI 会话从一句困扰开始，留下失败样本并接手修复。[试用指南检查器](examples/guidecheck/README.md#中文)可以在本地复现漏图、补齐和导出报告。它单独安装。
 
 想试交付成果，可以用 Python 3.11 以上版本执行 `python examples/statement/server.py`，打开[本地账本](http://127.0.0.1:8765/)，在「日常」和「旅行」[各导入两次示例账单](examples/statement/README.md#中文)。每个账户应各有三笔，合计各 118.20 元。仅使用合成数据。
 
@@ -99,7 +101,7 @@ uv run --locked --extra test python examples/handoff.py
 
 **BuildSaga is an AI assistant for independent developers.** Our goal is to help you turn a rough idea into a product people use and carry what you learn from each decision, setback, and discovery into your next project.
 
-The **0.1.0a8 local preview** supports [turning an idea into a product brief](docs/discovery.md#english), [handoff and progress tracking](docs/usage.md#english), and [testing a lesson in another project](docs/transfer.md#english). After a brief changes, handoff highlights requirements mapped only to old test IDs and shows the counterexamples to try. We verified photo delivery, statement imports across accounts and inventory locally with synthetic data. The longer-term experience below remains a proposal. User outcomes are still open questions.
+The **0.1.0a8 local preview** supports [turning an idea into a product brief](docs/discovery.md#english), [handoff and progress tracking](docs/usage.md#english), and [testing a lesson in another project](docs/transfer.md#english). After a brief changes, handoff highlights requirements mapped only to old test IDs and shows the counterexamples to try. You can [record the files you verified](docs/usage.md#verify-delivery-files). Handoff detects a replaced package even when Git ignores it. The longer-term experience below remains a proposal. User outcomes are still open questions.
 
 I like the name because it captures three things we want to do.
 
@@ -124,7 +126,9 @@ The photo demo loads a [prepared brief](examples/photo-brief.json) and finds a m
 
 The ledger demo retries a statement import in a temporary repository. When a required test skips, pytest exits with 0 and BuildSaga flags the gap. A fresh process then detects a manual edit. Restoring the sample exposes a missing payment. The demo fixes the bug, reruns the checks, and cleans up the temporary repository.
 
-To try the delivered example, run `python examples/statement/server.py` with Python 3.11 or later. Open the [local ledger](http://127.0.0.1:8765/) and [import the sample twice](examples/statement/README.md#english) in both Daily and Travel. Expect three entries totaling ¥118.20 in each account. Use synthetic data only.
+**A tool built from an empty project.** Two independent AI sessions took a packaging problem from an initial idea through a failing example and a fix. [Try the guide checker](examples/guidecheck/README.md#english) to find a missing image, restore it and export a report. It installs separately.
+
+To try the ledger, run `python examples/statement/server.py` with Python 3.11 or later. Open the [local ledger](http://127.0.0.1:8765/) and [import the sample twice](examples/statement/README.md#english) in both Daily and Travel. Expect three entries totaling ¥118.20 in each account. Use synthetic data only.
 
 Run `uv run --locked --extra test python examples/transfer.py`. A receipt with two tea lines exposes a missing entry. The corrected version records all 10 units instead of 5. [Explore the transfer experiment](docs/transfer.md#english)
 

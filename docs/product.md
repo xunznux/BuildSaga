@@ -6,7 +6,7 @@
 
 **把一个想法交给 AI，几天后回来，只说一句「继续」。** 在已启用 BuildSaga 的项目中，你应该能看到它已经做成了什么、怎么证实的、接下来会做什么。等到第二个项目，你还应该能指出，上一次的哪个教训帮你避免了哪一次错误。
 
-**0.1.0a8 本地预览版**可以[从一句想法整理首版需求](discovery.md#中文)，支持[项目接手、分工与进度核对](usage.md#中文)，还可[把检查方法带到另一个项目](transfer.md#中文)。需求改版后，接手时就能看到哪些要求只关联了旧用例，以及要用什么反例复查。摄影交付、分账户导入账单和库存案例已在本地以合成数据验证。下文的远期体验仍是设计目标，真实用户收益有待检验。
+**0.1.0a8 本地预览版**可以[从一句想法整理首版需求](discovery.md#中文)，支持[项目接手、分工与进度核对](usage.md#中文)，还可[把检查方法带到另一个项目](transfer.md#中文)。需求改版后，接手时就能看到哪些要求只关联了旧用例，以及要用什么反例复查。交付时可[记录实际验收的文件](usage.md#核对交付文件)。安装包即使被 Git 忽略，同名替换也能在下一次接手时被发现。下文的远期体验仍是设计目标，真实用户收益有待检验。
 
 ### 谁会先用它
 
@@ -122,7 +122,7 @@
 
 **Give AI an idea, come back a few days later, and say “continue.”** With BuildSaga enabled in the project, you should be able to see what works, how it was checked, and what happens next. On the next project, you should be able to point to a specific mistake you avoided because of something you learned on the last one.
 
-The **0.1.0a8 local preview** supports [turning an idea into a product brief](discovery.md#english), [handoff and progress tracking](usage.md#english), and [testing a lesson in another project](transfer.md#english). After a brief changes, handoff highlights requirements mapped only to old test IDs and shows the counterexamples to try. We verified photo delivery, statement imports across accounts and inventory locally with synthetic data. The longer-term experience below remains a proposal. User outcomes are still open questions.
+The **0.1.0a8 local preview** supports [turning an idea into a product brief](discovery.md#english), [handoff and progress tracking](usage.md#english), and [testing a lesson in another project](transfer.md#english). After a brief changes, handoff highlights requirements mapped only to old test IDs and shows the counterexamples to try. You can [record the files you verified](usage.md#verify-delivery-files). Handoff detects a replaced package even when Git ignores it. The longer-term experience below remains a proposal. User outcomes are still open questions.
 
 ### Who it’s for
 
