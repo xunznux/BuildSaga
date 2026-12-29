@@ -55,7 +55,8 @@ def make_plan(root, goal, required, source, reason=None, *, brief_id=None, pairs
     elif pairs or not goal or not required:
         raise ValueError("请提供目标和 --require，或使用 --brief 和 --map")
     baseline = _snapshot(root, required)
-    with store.database(root, write=True, create=reason is None and brief_id is None) as db:
+    missing = discovery.NO_BRIEF if brief_id is not None else "尚无计划，请先运行 plan"
+    with store.database(root, write=True, create=reason is None and brief_id is None, missing=missing) as db:
         current = store.current(db)
         if current and reason is None:
             _require_handover(db, current["task"])
@@ -178,11 +179,11 @@ def resume(root: Path, *, progress=False) -> dict:
         if progress:
             extra = {"timeline": store.timeline(db) if plan else [], "verified": 0}
         if latest := store.brief(db):
-            extra["discovery"] = {k: latest[k] for k in ("id", "idea", "decision", "next")}
+            extra["discovery"] = {k: latest[k] for k in ("id", "idea", "decision", "reason", "next")}
             if not plan:
                 return {**extra, "status": "discovery", "next": latest["next"]}
         if not plan:
-            return {**extra, "status": "empty", "next": "确认目标和必测用例，再运行 plan"}
+            return {**extra, "status": "empty", "next": "用 idea 记录想法，或用 plan 建立已有明确要求的任务"}
         runs = store.attempts(db, plan["stage"])
         run = runs[-1] if runs else None
         live = _snapshot(root, plan["required"])
@@ -210,6 +211,11 @@ def resume(root: Path, *, progress=False) -> dict:
                 action += "。重试时用 --hypothesis 说明新的修复依据"
         if status != "pending" and handover["next"] and not review["finished"]:
             action = "可独立推进 " + handover["next"] + "。" + action
+        if linked and linked["superseded"] and status != "pending":
+            newer = linked["latest"]
+            decision = discovery.DECISIONS[newer["decision"]]
+            notice = f"同一想法的简报 {newer['id']} 已选择{decision}，先核对新决定和原计划范围"
+            action = notice + "。" + action if handover["block"] or retry["paused"] else notice
         if progress and status in ("passed", "failed", "incomplete"):
             extra["verified"] = sum(result["cases"].get(key) == "passed" for key in plan["required"])
         return {

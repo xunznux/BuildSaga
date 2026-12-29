@@ -181,3 +181,21 @@ def test_camera_demo():
     assert report["before"]["status"] == "failed" and report["before"]["missing"] == []
     assert report["after"]["status"] == "passed" and report["after"]["missing"] == ["B/001"]
     assert report["before"]["run_id"] != report["after"]["run_id"]
+
+
+def test_hold_is_visible_even_after_an_unrelated_idea(repo):
+    from buildsaga import discovery
+    from buildsaga.__main__ import summary
+
+    assert "idea" in workflow.resume(repo)["next"]
+    discovery.start(repo, IDEA)
+    discovery.save(repo, "i1", json.dumps(pilot()).encode())
+    workflow.make_plan(repo, None, None, None, brief_id="i2", pairs=[f"R1={CASE}", f"R2={OTHER}"])
+    hold = dict(decision="hold", reason="成片会统一改名", next="拿到原始映射表再试")
+    discovery.save(repo, "i2", json.dumps(hold).encode())
+    discovery.start(repo, "周末跑团")
+    status = workflow.resume(repo, progress=True)
+    assert status["status"] == "planned" and status["brief"]["id"] == "i2"
+    assert status["discovery"]["id"] == "i4"
+    assert status["brief"]["latest"]["id"] == "i3" and "暂缓" in status["next"]
+    assert all(s in summary(status) for s in (hold["reason"], hold["next"], "i3", "周末跑团"))

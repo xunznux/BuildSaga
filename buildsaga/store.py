@@ -53,12 +53,12 @@ def note(value: str) -> str:
 
 
 @contextmanager
-def database(root: Path, *, write=False, create=False):
+def database(root: Path, *, write=False, create=False, missing="尚无计划，请先运行 plan"):
     """Commit atomically. Read-only commands never initialize the project."""
     local = local_dir(root, create=create)
     if local is None or (not create and not (local / "state.sqlite").exists()):
         if write:
-            raise ValueError("尚无计划，请先运行 plan")
+            raise ValueError(missing)
         yield None
         return
     path = local / "state.sqlite"
@@ -307,5 +307,11 @@ def linked_brief(db, task):
         WHERE p.task=? ORDER BY p.revision DESC LIMIT 1
     """, (task,)).fetchone()
     if row:
-        return dict(_brief(row), stage=row["stage"], mapping=json.loads(row["mapping"]),
+        item = dict(_brief(row), stage=row["stage"], mapping=json.loads(row["mapping"]),
                     superseded=bool(row["superseded"]))
+        if item["superseded"]:
+            newest = db.execute("""
+                SELECT * FROM briefs WHERE origin=? ORDER BY id DESC LIMIT 1
+            """, (item["origin"][1:],)).fetchone()
+            item["latest"] = _brief(newest)
+        return item

@@ -9,6 +9,7 @@ from . import store
 
 
 MAX_BYTES = 64 * 1024
+NO_BRIEF = "找不到简报，用 idea 记录想法或用 history 查看已有版本"
 DECISIONS = {"explore": "继续调研", "hold": "暂缓", "pilot": "小范围试验"}
 KINDS = {"observation": "观察", "feedback": "反馈", "purchase": "购买行为",
          "simulation": "模拟", "inference": "推断"}
@@ -89,20 +90,20 @@ def start(root, idea):
 def get(db, ref=None, *, latest=False):
     item = store.brief(db, ref, latest=latest)
     if not item:
-        raise ValueError("找不到简报，用 idea 记录想法或用 history 查看已有版本")
+        raise ValueError(NO_BRIEF)
     return item
 
 
 def save(root, parent, raw):
     content = read(raw)
-    with store.database(root, write=True) as db:
+    with store.database(root, write=True, missing=NO_BRIEF) as db:
         previous = get(db, parent, latest=True)
         return store.add_brief(db, previous["idea"], content, previous)
 
 
 def _literal(text):
     # Treat untrusted titles, links and image syntax as text when saving Markdown.
-    return re.sub(r"([\\`*_{}\[\]()#+.!|~\-])", r"\\\1", html.escape(text, quote=False))
+    return re.sub(r"([\\`*_\[\]#!|~])", r"\\\1", html.escape(text, quote=False))
 
 
 def markdown(item):
@@ -169,6 +170,7 @@ def trace(item, status, cases):
                                            "unverified", "passed") if s in states)
         else:
             checks[rid] = "unverified"
-    return {k: item[k] for k in ("id", "origin", "stage", "goal", "metric", "mapping", "superseded")} | {
-        "checks": checks,
-    }
+    info = {k: item[k] for k in ("id", "origin", "stage", "goal", "metric", "mapping", "superseded")}
+    if item["superseded"]:
+        info["latest"] = {k: item["latest"][k] for k in ("id", "decision", "reason", "next")}
+    return dict(info, checks=checks)

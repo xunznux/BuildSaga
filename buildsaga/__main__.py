@@ -139,15 +139,18 @@ def summary(data, *, show_review=False):
     linked = data.get("brief")
     if linked:
         lines.append(f"需求基线 {linked['id']} · {linked['stage']}（仅对应工程检查）")
-        if linked["superseded"]:
-            lines.append("  简报另有新版本，本计划仍按原基线核验")
+        if newer := linked.get("latest"):
+            lines.append(f"  同一想法 {newer['id']} · {discovery.DECISIONS[newer['decision']]}　{newer['reason']}")
+            lines.append("  本计划仍按原基线核验。新简报建议　" + newer["next"])
         for rid, state in linked["checks"].items():
             lines.append(f"  {rid}  {state}  " + "、".join(linked["mapping"][rid]))
         lines.append("用户效果待验证  " + linked["metric"])
     item = data.get("discovery")
-    if item and (not linked or linked["id"] != item["id"]):
+    if item and (not linked or item["id"] not in (linked["id"], linked.get("latest", {}).get("id"))):
         lines.append(f"最近简报 {item['id']} · {discovery.DECISIONS[item['decision']]}　{item['idea']}")
-        if data["status"] != "discovery":
+        if data["status"] == "discovery":
+            lines.append("理由  " + item["reason"])
+        else:
             lines.append(f"  简报独立保存，查看用 brief {item['id']}")
     if data.get("timeline"):
         lines.append(f"当前必测项通过  {data['verified']}/{len(data['required'])}（仅工程检查）")
