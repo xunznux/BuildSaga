@@ -12,7 +12,7 @@
 
 **BuildSaga 是为独立开发者设计的 AI 研发助手。** 我们希望它能帮你把一个模糊的想法做成真正有人用的产品，也能把开发过程中的取舍、失败和发现，变成下一个项目用得上的经验。
 
-**0.1.0a5 本地预览版**可以[从一句想法整理首版需求](docs/discovery.md#中文)，支持[项目接手、分工与进度核对](docs/usage.md#中文)，还可[把检查方法带到另一个项目](docs/transfer.md#中文)。摄影交付、账单和库存案例已在本地以合成数据验证。下文的远期体验仍是设计目标，真实用户收益有待检验。
+**0.1.0a6 本地预览版**可以[从一句想法整理首版需求](docs/discovery.md#中文)，支持[项目接手、分工与进度核对](docs/usage.md#中文)，还可[把检查方法带到另一个项目](docs/transfer.md#中文)。摄影交付、账单和库存案例已在本地以合成数据验证。下文的远期体验仍是设计目标，真实用户收益有待检验。
 
 我喜欢这个名字的原因是，它能够同时容纳我们想做的三件事。
 
@@ -31,7 +31,7 @@ uv run --locked --extra test python examples/discovery.py
 uv run --locked --extra test python examples/handoff.py
 ```
 
-摄影演示读取[预写的示例简报](examples/photo-brief.json)，用合成清单找出两场拍摄中漏交的第二张同名照片。无须提供真实照片。
+摄影演示读取[预写的示例简报](examples/photo-brief.json)，用合成清单找出两场拍摄中漏交的第二张同名照片。无须提供真实照片。加上 [`--revision`](docs/discovery.md#回看为什么改了需求)，可以追踪一次暂缓和恢复，看看为什么原来的两项检查都通过了，仍会少交归档版。
 
 账单演示会在临时仓库里重试一张账单。第二条检查被跳过时，pytest 返回 0，BuildSaga 仍会指出缺口。再模拟一次人工编辑，换进程接手、补齐样本、复现漏账、修复后重验。演示结束会自动清理临时仓库。
 
@@ -97,7 +97,7 @@ uv run --locked --extra test python examples/handoff.py
 
 **BuildSaga is an AI assistant for independent developers.** Our goal is to help you turn a rough idea into a product people use and carry what you learn from each decision, setback, and discovery into your next project.
 
-The **0.1.0a5 local preview** supports [turning an idea into a product brief](docs/discovery.md#english), [handoff and progress tracking](docs/usage.md#english), and [testing a lesson in another project](docs/transfer.md#english). We verified the photo delivery, statement and inventory examples locally with synthetic data. The longer-term experience below remains a proposal. User outcomes are still open questions.
+The **0.1.0a6 local preview** supports [turning an idea into a product brief](docs/discovery.md#english), [handoff and progress tracking](docs/usage.md#english), and [testing a lesson in another project](docs/transfer.md#english). We verified the photo delivery, statement and inventory examples locally with synthetic data. The longer-term experience below remains a proposal. User outcomes are still open questions.
 
 I like the name because it captures three things we want to do.
 
@@ -116,7 +116,7 @@ uv run --locked --extra test python examples/discovery.py
 uv run --locked --extra test python examples/handoff.py
 ```
 
-The photo demo loads a [prepared brief](examples/photo-brief.json) and finds a missing delivery when two shoots share a filename. It uses synthetic lists and reads no photos.
+The photo demo loads a [prepared brief](examples/photo-brief.json) and finds a missing delivery when two shoots share a filename. It uses synthetic lists and reads no photos. Add [`--revision`](docs/discovery.md#trace-a-change-in-requirements) to follow a pause and restart, and see why two passing checks missed an archive copy.
 
 The ledger demo retries a statement import in a temporary repository. When a required test skips, pytest exits with 0 and BuildSaga flags the gap. A fresh process then detects a manual edit. Restoring the sample exposes a missing payment. The demo fixes the bug, reruns the checks, and cleans up the temporary repository.
 
