@@ -1,0 +1,95 @@
+# BuildSaga · M1
+
+[中文](#中文) · [English](#english) · [BuildSaga](../README.md)
+
+## 中文
+
+### 接手一个项目
+
+先准备一个可信的 Git 工作树。用装有目标项目依赖和 pytest 的 Python 环境，从 BuildSaga 源码根目录运行 `python -m pip install .`。开发时可改用 `python -m pip install -e ".[test]"`。演示使用 Python 3.13 和 pytest 8.4.2。
+
+在 Codex 中引用 [BuildSaga Skill](../skills/buildsaga/SKILL.md) 的本地路径，或在已启用该 Skill 的会话里说「用 $buildsaga 接手这个项目，告诉我哪些检查还有效」。需要时指定虚拟环境。安装 Python 包不会改写你的 Codex 配置。没有自动加载 Skill 时请显式点名或提供路径。
+
+也可以直接用命令行。下面假设项目已有两条测试，请换成自己的项目路径与完整 pytest 用例标识。只查状态用第一条即可。
+
+```sh
+buildsaga -C ./my-project inspect
+buildsaga -C ./my-project plan "中断后重试，所有交易各出现一次" \
+  --source "账单导入验收" \
+  --require tests/test_bill.py::test_retry \
+  --require tests/test_bill.py::test_all_rows
+buildsaga -C ./my-project check
+buildsaga --json -C ./my-project resume
+```
+
+`-C` 默认为当前目录。加 `--json` 可获得机器可读结果。两者均放在子命令前。只有 `check` 会执行项目测试及其钩子，使用当前用户权限。请先确认项目可信。
+
+### 如何判断下一步
+
+| 状态 | 如何处理 |
+| --- | --- |
+| `empty` / `planned` | 建立目标和必测清单，或执行首次检查。每个工作树同时处理一项任务。 |
+| `incomplete` / `failed` | 按 `cases` 查漏跑、跳过或失败。修正后用 `check --hypothesis "说明为什么这次应有不同结果"`。 |
+| `blocked` / `pending` | 缺环境先补环境。若有开始记录却无结束记录，先核对进程和副作用。确认已停止后用 `resolve <run_id> --note "现场核对结果"`，再决定是否重跑。 |
+| `stale` | 核对 `changed`，保护人工改动。旧的 `cases` 留作历史线索，不能作为本版通过的证据。 |
+| `passed` | 套件成功，必测项均通过。仍需用反例复查需求覆盖，用户是否受益另行验证。 |
+
+`resume` 和 `inspect` 都只读。命令退出码 0 表示操作成功，1 表示本次检查或收尾未通过，2 表示命令或环境错误。读到一条失败记录也算成功读取。内部 pytest 的退出码见 `exit_code`。
+
+- 需求变动用 `revise`，参数与 `plan` 相同，另加 `--reason`。保留所有旧必测项，新版本另行核验。用 `history` 查以前的计划、运行、复盘和复验决定。
+- 首次失败后最多再修两轮。相同条件连续两次同样失败会提前暂停。仅当有新依据或额外预算时，在新假设之外加 `--reopen "恢复理由"` 追加一次。
+- 用 `review` 创建本地阶段目录，查看运行号和缺口。按[写作与审读说明](../skills/buildsaga/references/review.md)准备内部复盘、中文图文稿和图源，审读后运行 `review --finish`。程序验证文件、关联和变更，内容由 Codex 或人审读。完成后可建立下一项任务，用 `revisit t1-r1 kept --evidence "反例与实测结果"` 记录复验。结论也可为 `reverted` 或 `deferred`。
+
+### 本地数据与限制
+
+进度保存在 Git 忽略的 `.buildsaga/local/`，包括 SQLite、工作区路径与内容摘要、运行结果、复盘和未发布稿。原始报告和终端输出不入库。目标、用例标识和说明仍需脱敏。忽略规则不提供加密或备份，清理工作树前请自行保存需要的材料。
+
+检查在仓库根运行全套 pytest，使用新报告、独立缓存和 120 秒超时。为保持范围一致，关闭第三方插件自动发现、环境中的 `PYTEST_*` 和 `addopts`。项目若依赖这些选项，请另按原流程验证。只支持常规 Python 测试标识。当前无法核验含子模块、未解决冲突或未忽略嵌套仓库的工作树。
+
+每次接手会重新核对 Git 基线、分支、索引、工作区、未忽略的新文件、显式必测文件和 Python、pytest 版本。任何变化都保守地要求重验。其他忽略文件、外部链接的目标、远程服务、其他已安装依赖和环境变量的变化无法可靠检测，请主动重验。
+
+## English
+
+### Pick up a project
+
+Start with a trusted Git worktree. From the BuildSaga source root, run `python -m pip install .` in the Python environment containing the target project's dependencies and pytest. For development, use `python -m pip install -e ".[test]"`. The demo uses Python 3.13 and pytest 8.4.2.
+
+Give Codex the local path to the [BuildSaga skill](../skills/buildsaga/SKILL.md), or ask “Use $buildsaga to pick up this project and tell me which checks are still valid” where the skill is available. Specify the virtual environment if needed. Installing the Python package leaves your Codex configuration untouched. If the skill isn't discovered, name it explicitly or provide its path.
+
+For the CLI, substitute your repository and exact pytest node IDs. The first command alone checks status.
+
+```sh
+buildsaga -C ./my-project inspect
+buildsaga -C ./my-project plan "After a retry, each transaction appears once" \
+  --source "Statement import requirements" \
+  --require tests/test_bill.py::test_retry \
+  --require tests/test_bill.py::test_all_rows
+buildsaga -C ./my-project check
+buildsaga --json -C ./my-project resume
+```
+
+Put `-C` and `--json` before the subcommand. The default project is the current directory. Only `check` runs project tests and hooks, with your user permissions. Use it only on trusted projects.
+
+### Choose the next step
+
+| Status | Action |
+| --- | --- |
+| `empty` / `planned` | Define a goal and required tests or run the first check. Each worktree has one active task. |
+| `incomplete` / `failed` | Inspect `cases` for missing, skipped or failing tests. After a fix, run `check --hypothesis "What changed and why it should work"`. |
+| `blocked` / `pending` | Restore missing prerequisites. If a start has no matching result, inspect the process and side effects. Once it has stopped, use `resolve <run_id> --note "Observed state"` before deciding whether to rerun. |
+| `stale` | Inspect `changed` and protect manual edits. The previous `cases` are historical evidence only. |
+| `passed` | The suite succeeded and all required tests passed. Use counterexamples to check coverage. Verify user outcomes separately. |
+
+`resume` and `inspect` are read-only. Exit 0 means the command succeeded, 1 means verification or review did not pass, and 2 indicates a command or environment error. Reading a failed result counts as a successful read. The pytest exit status is in `exit_code`.
+
+- To revise a goal, use `revise` with the same arguments as `plan`, plus `--reason`. Retain all existing required tests and verify the new revision. Use `history` to inspect plans, attempts, reviews and follow-ups.
+- Two repair attempts are allowed after an initial failure. The same failure twice under unchanged conditions pauses retries early. Only with new evidence or additional authorization, add `--reopen "Reason to resume"` alongside a fresh hypothesis to allow one more attempt.
+- Use `review` to prepare the local stage directory and see the run ID and gaps. Follow the [writing and review instructions](../skills/buildsaga/references/review.md) for the private retrospective, illustrated Chinese article and figures. Codex or a person reviews the content. Run `review --finish` to check files, evidence and freshness. Start a new plan and record the result of a previous improvement with `revisit t1-r1 kept --evidence "Counterexample and result"`. Other outcomes are `reverted` and `deferred`.
+
+### Local data and limits
+
+The Git-ignored `.buildsaga/local/` directory holds SQLite state, workspace paths and digests, test outcomes, reviews and unpublished drafts. Raw reports and terminal output stay out of the database. Remove sensitive data from goals, test IDs and notes. Back up materials before cleaning a worktree. Git ignores provide neither encryption nor backups.
+
+Checks run the full pytest suite from the repository root with a fresh report, isolated caches and a 120-second timeout. Plugin autoload, `PYTEST_*` variables and `addopts` are disabled. Run your project's usual validation separately if it depends on these settings. The preview targets standard Python test IDs. Submodules, unresolved conflicts and unignored nested repositories block verification.
+
+Each handoff compares Git HEAD, branch, index, worktree, unignored new files, explicitly required test files and Python and pytest versions. Any change invalidates the result. Rerun manually after changes to other ignored files, external symlink targets, remote services, other installed dependencies or environment variables.

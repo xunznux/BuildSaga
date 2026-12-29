@@ -8,17 +8,29 @@
 
 ## 中文
 
-[产品能力](#产品能力) · [技术流程](#技术流程) · [首版产品方案](docs/product.md#中文)
+[快速体验](#快速体验) · [产品能力](#产品能力) · [技术流程](#技术流程) · [首版产品方案](docs/product.md#中文)
 
 **BuildSaga 是为独立开发者设计的 AI 研发助手。** 我们希望它能帮你把一个模糊的想法做成真正有人用的产品，也能把开发过程中的取舍、失败和发现，变成下一个项目用得上的经验。
 
-目前项目处于设计阶段，尚无可安装的版本。首版计划从 Codex 中的一个对话入口开始，配合本地程序记录进度和核对验收结果。
+**M1 本地预览版**已支持 Git 项目接手、pytest 逐项核验和阶段复盘。通过 [Codex Skill](skills/buildsaga/SKILL.md) 协作，也可以直接使用命令行。完整产品交付和跨项目复用仍在验证计划中。
 
 我喜欢这个名字的原因是，它能够同时容纳我们想做的三件事。
 
 - **Build**：把想法变成真正可以使用的产品。
 - **Saga**：记录整个产品的设计、演进、决策与成长历程。
 - **造物志**：既有创造产品的含义，也有沉淀知识、记录经验的含义。
+
+### 快速体验
+
+需要 Git 和 Python 3.11 以上版本。在仓库根目录用 [uv](https://docs.astral.sh/uv/) 运行，也可以在独立环境中用 `python -m pip install -e ".[test]"` 安装后直接执行 `python examples/handoff.py`。
+
+```sh
+uv run --locked --extra test python examples/handoff.py
+```
+
+演示会在临时仓库里重试一张账单。第二条检查被跳过时，pytest 返回 0，BuildSaga 仍会指出缺口。再模拟一次人工编辑，换进程接手、补齐样本、复现漏账、修复后重验。演示结束会自动清理临时仓库。
+
+[在自己的项目里使用](docs/usage.md#中文) · [查看演示代码](examples/handoff.py)
 
 ### 产品能力
 
@@ -72,17 +84,29 @@
 
 ## English
 
-[Product overview](#product-overview) · [Technical workflow](#technical-workflow) · [First release proposal](docs/product.md#english)
+[Quick start](#quick-start) · [Product overview](#product-overview) · [Technical workflow](#technical-workflow) · [First release proposal](docs/product.md#english)
 
 **BuildSaga is an AI assistant for independent developers.** Our goal is to help you turn a rough idea into a product people use and carry what you learn from each decision, setback, and discovery into your next project.
 
-BuildSaga is in the design stage. There’s no installable release yet. We plan to start with a single conversational entry point in Codex and a local program to track work and check the results.
+The **M1 local preview** supports Git project handoff, per-test verification with pytest, and stage reviews. Use the [Codex skill](skills/buildsaga/SKILL.md) or run the CLI directly. End-to-end product delivery and reuse across projects are planned for later milestones.
 
 I like the name because it captures three things we want to do.
 
 - **Build** means turning an idea into a product people can use.
 - **Saga** tells the story of how the product took shape, the decisions behind it, and how it grew.
 - **造物志** (*Zàowùzhì*) brings together the act of making something and keeping a record of what we learned along the way.
+
+### Quick start
+
+Use Git and Python 3.11 or later. Run the demo from the repository root with [uv](https://docs.astral.sh/uv/). Alternatively, run `python -m pip install -e ".[test]"` in a virtual environment, then `python examples/handoff.py`.
+
+```sh
+uv run --locked --extra test python examples/handoff.py
+```
+
+The demo retries a statement import in a temporary repository. When a required test skips, pytest exits with 0 and BuildSaga flags the gap. A fresh process then detects a manual edit. Restoring the sample exposes a missing payment. The demo fixes the bug, reruns the checks, and cleans up the temporary repository.
+
+[Use it in your project](docs/usage.md#english) · [Demo source](examples/handoff.py)
 
 ### Product overview
 
