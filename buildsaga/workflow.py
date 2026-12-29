@@ -145,12 +145,15 @@ def _retry(db, task, live):
             "hypotheses": [r["hypothesis"] for r in failures if r["hypothesis"]]}
 
 
-def resume(root: Path) -> dict:
+def resume(root: Path, *, progress=False) -> dict:
     """Derive validity from current files, never from the previous summary."""
     with store.database(root) as db:
         plan = store.current(db) if db is not None else None
+        extra = {}
+        if progress:
+            extra = {"timeline": store.timeline(db) if plan else [], "verified": 0}
         if not plan:
-            return {"status": "empty", "next": "确认目标和必测用例，再运行 plan"}
+            return {**extra, "status": "empty", "next": "确认目标和必测用例，再运行 plan"}
         runs = store.attempts(db, plan["stage"])
         run = runs[-1] if runs else None
         live = _snapshot(root, plan["required"])
@@ -176,7 +179,10 @@ def resume(root: Path) -> dict:
                 action += "。重试时用 --hypothesis 说明新的修复依据"
         if status != "pending" and handover["next"] and not review["finished"]:
             action = "可独立推进 " + handover["next"] + "。" + action
+        if progress and status in ("passed", "failed", "incomplete"):
+            extra["verified"] = sum(result["cases"].get(key) == "passed" for key in plan["required"])
         return {
+            **extra,
             "handoff": handover,
             "stage": plan["stage"], "goal": plan["goal"], "source": plan["source"],
             "reason": plan["reason"], "required": plan["required"],

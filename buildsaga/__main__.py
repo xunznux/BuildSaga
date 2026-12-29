@@ -18,6 +18,7 @@ def parser():
     for name, help_text in [
         ("inspect", "只读检查当前项目"), ("resume", "核对现状并给出下一步，不执行项目代码"),
         ("history", "列出历次需求、分工交接、运行和复盘"),
+        ("progress", "对照历次目标、复验决定和当前有效的必测结果"),
     ]:
         commands.add_parser(name, help=help_text)
     for name, help_text in [("plan", "建立一个可验证的任务"), ("revise", "修订目标并保留旧版")]:
@@ -56,8 +57,8 @@ def dispatch(args):
     if args.command == "history":
         with store.database(root) as db:
             return store.history(db)
-    if args.command in ("inspect", "resume"):
-        return workflow.resume(root)
+    if args.command in ("inspect", "resume", "progress"):
+        return workflow.resume(root, progress=args.command == "progress")
     if args.command in ("plan", "revise"):
         return workflow.make_plan(root, args.goal, args.require, args.source, getattr(args, "reason", None))
     if args.command == "handoff":
@@ -83,6 +84,16 @@ _LABELS = {
 
 def summary(data, *, show_review=False):
     lines = [f"{data.get('stage', '')}  {_LABELS[data['status']]}  {data.get('goal', '')}".strip()]
+    if data.get("timeline"):
+        lines.append(f"当前必测项通过  {data['verified']}/{len(data['required'])}（仅工程检查）")
+        for item in data["timeline"]:
+            lines.append(f"  {item['stage']}  {item['goal']}  ·  {item['source']}")
+            if item["reason"]:
+                lines.append("    修订  " + item["reason"])
+            if item["reviewed_at"]:
+                lines.append("    历史收尾  " + item["run_id"])
+            if item["outcome"]:
+                lines.append(f"    复验  {item['outcome']}  {item['evidence']}")
     if handoff := data.get("handoff"):
         lines.append("分工  " + handoff["mode"])
         if handoff["reserve"]:

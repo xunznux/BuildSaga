@@ -97,6 +97,21 @@ def attempts(db, stage: str) -> list[dict]:
     )]
 
 
+def timeline(db):
+    """Compact historical pointers, without exporting worktree snapshots."""
+    return [dict(row) for row in db.execute("""
+        SELECT p.stage, p.goal, p.source, p.reason, r.run_id,
+               v.finished AS reviewed_at, f.outcome, f.evidence
+        FROM plans p
+        LEFT JOIN runs r ON r.rowid=(SELECT max(rowid) FROM runs WHERE stage=p.stage)
+        LEFT JOIN reviews v ON v.run_id=r.run_id
+        LEFT JOIN followups f ON f.rowid=(
+            SELECT max(rowid) FROM followups WHERE stage=p.stage AND checked>=v.finished
+        )
+        ORDER BY p.rowid
+    """)]
+
+
 def current_handoff(db, task: int) -> dict:
     if db.execute("PRAGMA user_version").fetchone()[0] == 2:
         row = db.execute("""
