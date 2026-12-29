@@ -1,0 +1,87 @@
+"""Follow one decision across a pause without attributing old tests to new work."""
+import json
+from pathlib import Path
+import subprocess
+
+import pytest
+
+from buildsaga import discovery, store
+from buildsaga.__main__ import main
+
+
+SAMPLE = Path(__file__).resolve().parents[1] / "examples/photo-brief.json"
+
+
+@pytest.fixture
+def repo(tmp_path):
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    return tmp_path.resolve()
+
+
+def save(repo, ref, **changes):
+    data = json.loads(SAMPLE.read_bytes()) | changes
+    return discovery.save(repo, ref, json.dumps(data).encode())
+
+
+def test_compare_decisions(repo, capsys):
+    discovery.start(repo, "两种用途")
+    original = save(repo, "i1")
+    source = original["evidence"][0] | dict(kind="feedback", finding="需两份", source="![x](url)")
+    hold = dict(decision="hold", reason="不能推断名字", next="先核对名单", evidence=[source])
+    discovery.save(repo, "i2", json.dumps(hold).encode())
+    discovery.start(repo, "无关项目")
+    old = original["requirements"]
+    new = [old[1] | dict(expected="新结果"), old[0] | dict(id="R3")]
+    save(repo, "i3", requirements=new, evidence=[source], assumption="<img>")
+    discovery.start(repo, "另一个方向")
+    db_file = repo / ".buildsaga/local/state.sqlite"
+    before = db_file.read_bytes()
+    assert main(["-C", str(repo), "--json", "changes", "i2"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert (report["from"], report["to"]) == ("i2", "i5")
+    assert [step["id"] for step in report["decisions"]] == ["i2", "i3", "i5"]
+    pause = report["decisions"][1]
+    assert pause["added"] == [source] and pause["omitted"] == original["evidence"]
+    assert not report["decisions"][2]["added"]
+    assert report["fields"] == {"assumption": {"before": original["assumption"], "after": "<img>"}}
+    assert report["requirements"] == {
+        "R1": {"before": old[0], "after": None},
+        "R2": {"before": old[1], "after": new[0]},
+        "R3": {"before": None, "after": new[1]},
+    }
+    assert main(["-C", str(repo), "changes", "i2", "i5"]) == 0
+    text = capsys.readouterr().out
+    for label in ("暂缓", "不能推断名字", "先核对名单", "需两份", "未列出 R1", "修改 R2", "新增 R3", "新结果"):
+        assert label in text
+    assert all(code not in text for code in ("<img>", "![x]", "无关项目", "另一个方向"))
+    assert db_file.read_bytes() == before
+
+
+def test_only_same_idea(repo):
+    with store.database(repo) as db, pytest.raises(ValueError):
+        discovery.compare(db, "i1")
+    assert not (repo / ".buildsaga").exists()
+    discovery.start(repo, "原始方向")
+    discovery.start(repo, "无关项目")
+    saved = save(repo, "i1")
+    save(repo, "i3", requirements=saved["requirements"][::-1])
+    with store.database(repo) as db:
+        for start, end in [("i1", "i2"), ("i3", "i3"), ("i4", "i3"), ("i4", None),
+                           ("i1", "i404"), ("i1", "i1x"), ("i1x", None)]:
+            with pytest.raises(ValueError):
+                discovery.compare(db, start, end)
+        assert discovery.compare(db, "i1", "i3")["to"] == "i3"
+        assert discovery.compare(db, "i3")["requirements"] == {}
+
+
+def test_corrected_evidence_with_same_source(repo):
+    discovery.start(repo, "交付改名")
+    initial = save(repo, "i1")
+    first = initial["evidence"][0]
+    second = first | {"finding": "已修订"}
+    save(repo, "i2", evidence=[second, first, first])
+    save(repo, "i3", evidence=[dict(reversed(list(first.items()))), second])
+    with store.database(repo) as db:
+        _, a, b = discovery.compare(db, "i2")["decisions"]
+        assert a["added"] == [second, first] and not a["omitted"]
+        assert b["omitted"] == [first] and not b["added"]

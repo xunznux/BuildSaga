@@ -27,6 +27,9 @@ def parser():
     version = brief.add_mutually_exclusive_group()
     version.add_argument("id", nargs="?", help="简报版本，例如 i1，默认最近一次写入")
     version.add_argument("--save", metavar="ID", help="基于指定版本追加完整 JSON 简报")
+    changes = commands.add_parser("changes", help="对照同一想法的两版简报、期间决定与依据")
+    changes.add_argument("start", help="起始版本，例如 i2")
+    changes.add_argument("end", nargs="?", help="结束版本，默认该想法的最新版本")
     for name, help_text in [("plan", "建立一个可验证的任务"), ("revise", "修订目标并保留旧版")]:
         cmd = commands.add_parser(name, help=help_text)
         cmd.add_argument("goal", nargs="?", help="可验收的目标，使用 --brief 时省略")
@@ -85,6 +88,9 @@ def dispatch(args):
             return discovery.save(root, args.save, sys.stdin.buffer.read(discovery.MAX_BYTES + 1))
         with store.database(root) as db:
             return discovery.get(db, args.id)
+    if args.command == "changes":
+        with store.database(root) as db:
+            return discovery.compare(db, args.start, args.end)
     if args.command == "lesson":
         return lessons.export(root, args.stage, args.case, args.method, args.boundary, args.counterexample)
     if args.command == "adopt":
@@ -227,6 +233,8 @@ def main(argv=None):
         return 2
     if args.json or args.command in ("history", "lesson"):
         print(json.dumps(data, ensure_ascii=False, indent=None if args.json else 2))
+    elif args.command == "changes":
+        print(discovery.changes_markdown(data))
     elif args.command in ("idea", "brief"):
         print(discovery.markdown(data))
     else:

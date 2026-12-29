@@ -317,3 +317,14 @@ def linked_brief(db, task):
             """, (item["origin"][1:],)).fetchone()
             item["latest"] = _brief(newest)
         return item
+
+
+def later_briefs(db, start, end):
+    """Visit only this idea in chronological order, optionally stopping at a given revision."""
+    rows = db.execute("""
+        SELECT * FROM briefs
+        WHERE origin=? AND id>? AND (? IS NULL OR id<=?)
+        ORDER BY id
+    """, (start["origin"][1:], start["id"][1:], end, end))
+    for row in rows:
+        yield _brief(row)

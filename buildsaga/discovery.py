@@ -1,5 +1,6 @@
 """Keep the author's product decisions separate from observed engineering results."""
 
+from collections import Counter
 from datetime import date
 import html
 import json
@@ -106,6 +107,11 @@ def _literal(text):
     return re.sub(r"([\\`*_\[\]#!|~])", r"\\\1", html.escape(text, quote=False))
 
 
+def _evidence_line(e):
+    return (f"{KINDS[e['kind']]} · {e['date']} · {_literal(e['source'])}"
+            f"（{_literal(e['scope'])}）　{_literal(e['finding'])}")
+
+
 def markdown(item):
     decision = item["decision"]
     lines = [f"# {_literal(item['idea'])}", "", f"**{item['id']} · {DECISIONS[decision]}**"]
@@ -117,8 +123,7 @@ def markdown(item):
             lines += ["", f"**{label}**　{_literal(item[key])}"]
     lines += ["", "## 依据与局限", ""]
     for e in item["evidence"]:
-        lines.append(f"- {KINDS[e['kind']]} · {e['date']} · {_literal(e['source'])}"
-                     f"（{_literal(e['scope'])}）　{_literal(e['finding'])}")
+        lines.append("- " + _evidence_line(e))
     if not item["evidence"]:
         lines.append("尚无来源记录。")
     lines += ["", "来源由撰写者提供，实际用户收益待验证。"]
@@ -174,3 +179,88 @@ def trace(item, status, cases):
     if item["superseded"]:
         info["latest"] = {k: item["latest"][k] for k in ("id", "decision", "reason", "next")}
     return dict(info, checks=checks)
+
+
+def _delta(before, after):
+    return {key: {"before": before.get(key), "after": after.get(key)}
+            for key in dict.fromkeys([*before, *after]) if before.get(key) != after.get(key)}
+
+
+def requirement_changes(before, after):
+    return _delta({r["id"]: r for r in before["requirements"]},
+                  {r["id"]: r for r in after["requirements"]})
+
+
+def _difference(items, others):
+    """Ignore order, retaining multiplicity even when two sources have the same URL."""
+    counts = Counter(frozenset(item.items()) for item in others)
+    result = []
+    for item in items:
+        key = frozenset(item.items())
+        if counts[key]:
+            counts[key] -= 1
+        else:
+            result.append(item)
+    return result
+
+
+def compare(db, start, end=None):
+    """Compare the two snapshots, retaining intervening decisions and evidence changes."""
+    first = get(db, start)
+    stop = None
+    if end is not None:
+        last = get(db, end)
+        if first["origin"] != last["origin"] or int(end[1:]) <= int(start[1:]):
+            raise ValueError("请按先后顺序指定同一想法的两个不同版本")
+        stop = int(end[1:])
+    keys = ("id", "decision", "reason", "next")
+    decisions = [{k: first[k] for k in keys}]
+    current = first
+    for item in store.later_briefs(db, first, stop):
+        old, new = current["evidence"], item["evidence"]
+        decisions.append({**{k: item[k] for k in keys},
+                          "added": _difference(new, old), "omitted": _difference(old, new)})
+        current = item
+    if current is first:
+        raise ValueError("该版本没有后续简报，请用 brief 查看内容或指定更早的版本")
+    return {
+        "origin": first["origin"], "idea": first["idea"], "from": start, "to": current["id"],
+        "decisions": decisions, "requirements": requirement_changes(first, current),
+        "fields": _delta({k: first.get(k) for k in FIELDS}, {k: current.get(k) for k in FIELDS}),
+    }
+
+
+def requirement_label(change):
+    if change["before"] is None:
+        return "新增"
+    return "未列出" if change["after"] is None else "修改"
+
+
+def changes_markdown(report):
+    lines = [f"# {_literal(report['idea'])}　{report['from']} → {report['to']}",
+             "", "## 逐版决定与依据", "", "依据相对上一版列出。未列出不代表已否定。"]
+    for step in report["decisions"]:
+        lines += ["", f"### {step['id']} · {DECISIONS[step['decision']]}", "",
+                  _literal(step["reason"]), "", "**后续**　" + _literal(step["next"]), ""]
+        for key, label in (("added", "新增"), ("omitted", "未列出")):
+            for e in step.get(key, ()):
+                lines.append(f"- {label} · " + _evidence_line(e))
+    lines += ["", "## 首尾范围变化", ""]
+    for key, diff in report["fields"].items():
+        lines.append(f"- **{FIELDS[key]}**　{_literal(diff['before'] or '未列出')} → "
+                     f"{_literal(diff['after'] or '未列出')}")
+    if not report["fields"]:
+        lines.append("范围字段相同。")
+    lines += ["", "## 首尾验收变化", ""]
+    for rid, diff in report["requirements"].items():
+        lines += [f"### {requirement_label(diff)} {rid}", ""]
+        for key, label in (("before", "原"), ("after", "新")):
+            if row := diff[key]:
+                lines += [f"- {label}操作　{_literal(row['action'])}",
+                          f"- {label}预期　{_literal(row['expected'])}",
+                          f"- {label}反例　{_literal(row['counterexample'])}"]
+        lines.append("")
+    if not report["requirements"]:
+        lines += ["两版列出的要求相同。", ""]
+    lines.append("仅对照简报。核对改动与测试请看 progress，旧结果不能证明新要求。")
+    return "\n".join(lines)
