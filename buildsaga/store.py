@@ -78,7 +78,7 @@ def database(root: Path, *, write=False, create=False):
             yield db
 
 
-def _decode(row):
+def decode(row):
     data = dict(row)
     for key in ("required", "baseline", "snapshot", "result"):
         if data.get(key) is not None:
@@ -88,11 +88,11 @@ def _decode(row):
 
 def current(db) -> dict | None:
     row = db.execute("SELECT * FROM plans ORDER BY rowid DESC LIMIT 1").fetchone()
-    return _decode(row) if row else None
+    return decode(row) if row else None
 
 
 def attempts(db, stage: str) -> list[dict]:
-    return [_decode(r) for r in db.execute(
+    return [decode(r) for r in db.execute(
         "SELECT * FROM runs WHERE stage=? ORDER BY rowid", (stage,)
     )]
 
@@ -102,9 +102,9 @@ def history(db) -> dict:
         return {"plans": [], "runs": [], "reviews": [], "followups": []}
     # Do not export the potentially large map of private worktree filenames.
     return {
-        "plans": [_decode(r) for r in db.execute(
+        "plans": [decode(r) for r in db.execute(
             "SELECT stage,goal,source,required,reason,created FROM plans ORDER BY rowid")],
-        "runs": [_decode(r) for r in db.execute(
+        "runs": [decode(r) for r in db.execute(
             "SELECT run_id,stage,started,ended,hypothesis,result FROM runs ORDER BY rowid")],
         "reviews": [dict(r) for r in db.execute("SELECT * FROM reviews ORDER BY rowid")],
         "followups": [dict(r) for r in db.execute("SELECT * FROM followups ORDER BY rowid")],

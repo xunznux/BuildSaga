@@ -29,6 +29,7 @@ def parser():
             cmd.add_argument("--reason", required=True, help="说明需求变化")
     check = commands.add_parser("check", help="在可信项目中运行完整 pytest 并核验必测项")
     check.add_argument("--hypothesis", default="", help="修复后重试的依据")
+    check.add_argument("--reopen", default="", help="暂停后追加一次重试的依据")
     resolve = commands.add_parser("resolve", help="确认执行已停止，记录中断现场，不重跑")
     resolve.add_argument("run_id")
     resolve.add_argument("--note", required=True, help="副作用核对结果")
@@ -46,7 +47,7 @@ def dispatch(args):
         return workflow.make_plan(root, args.goal, args.require, args.source, getattr(args, "reason", None))
     if args.command == "resolve":
         return workflow.resolve(root, args.run_id, args.note)
-    return workflow.check(root, hypothesis=args.hypothesis)
+    return workflow.check(root, hypothesis=args.hypothesis, reopen=args.reopen)
 
 
 _LABELS = {

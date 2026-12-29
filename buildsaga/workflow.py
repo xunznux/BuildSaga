@@ -58,6 +58,33 @@ def _status(plan, run, live):
     return state, result["reason"], []
 
 
+def _retry(db, task, live):
+    """A revision, interrupted process or missing dependency cannot reset the budget."""
+    failures = []
+    rows = db.execute(
+        "SELECT runs.* FROM runs JOIN plans USING(stage) "
+        "WHERE plans.task=? AND runs.ended IS NOT NULL ORDER BY runs.rowid DESC", (task,)
+    )
+    for row in rows:
+        run = store.decode(row)
+        result = run["result"]
+        if result["exit_code"] is None or result.get("during"):
+            continue
+        if result["passed"]:
+            break
+        failures.append(run)
+        if len(failures) == 3:
+            break
+    repeated = False
+    if len(failures) >= 2:
+        last, previous = failures[:2]
+        repeated = (last["snapshot"] == previous["snapshot"] == live
+                    and last["result"]["cases"] == previous["result"]["cases"]
+                    and last["result"]["exit_code"] == previous["result"]["exit_code"])
+    return {"failures": len(failures), "paused": repeated or len(failures) >= 3,
+            "hypotheses": [r["hypothesis"] for r in failures if r["hypothesis"]]}
+
+
 def resume(root: Path) -> dict:
     """Derive validity from current files, never from the previous summary."""
     with store.database(root) as db:
@@ -69,10 +96,16 @@ def resume(root: Path) -> dict:
         live = _snapshot(root)
         status, action, changed = _status(plan, run, live)
         result = (run and run["result"]) or {}
+        retry = _retry(db, plan["task"], live)
+        if status != "pending" and retry["failures"]:
+            if retry["paused"]:
+                action = "已暂停重复修复。确认有新条件或获准追加预算后，用 --reopen 说明理由"
+            else:
+                action += "。重试时用 --hypothesis 说明新的修复依据"
         return {
             "stage": plan["stage"], "goal": plan["goal"], "source": plan["source"],
             "reason": plan["reason"], "required": plan["required"],
-            "status": status, "next": action, "changed": changed,
+            "status": status, "next": action, "changed": changed, "retry": retry,
             "head": live["head"], "branch": live["branch"], "runtime": live["runtime"],
             "run_id": run["run_id"] if run else None,
             "started": run["started"] if run else None, "ended": run["ended"] if run else None,
@@ -82,14 +115,27 @@ def resume(root: Path) -> dict:
         }
 
 
-def check(root: Path, *, hypothesis: str = "") -> dict:
+def check(root: Path, *, hypothesis: str = "", reopen: str = "") -> dict:
     with store.database(root, write=True) as db:
         plan = _plan(db)
+        store.ensure_idle(db)
         before = _snapshot(root)
-        run_id = store.begin(db, plan["stage"], before, store.note(hypothesis) if hypothesis else "")
+        retry = _retry(db, plan["task"], before)
+        hypothesis = store.note(hypothesis) if hypothesis else ""
+        if retry["paused"] and not reopen:
+            raise ValueError("已暂停重复修复，核实新条件或追加预算后用 --reopen 说明理由")
+        if reopen and not retry["paused"]:
+            raise ValueError("目前无需追加预算")
+        if retry["failures"] and (not hypothesis or hypothesis in retry["hypotheses"]):
+            raise ValueError("请用 --hypothesis 提供新的修复假设")
+        if reopen:
+            reopen = store.note(reopen)
+        run_id = store.begin(db, plan["stage"], before, hypothesis)
 
     # A crash leaves an open attempt. Recovery must not repeat a command.
     result = run_pytest(root, plan["required"])
+    if reopen:
+        result["reopen"] = reopen
     result["during"] = _diff(before, _snapshot(root))
     with store.database(root, write=True) as db:
         store.finish(db, run_id, result)
