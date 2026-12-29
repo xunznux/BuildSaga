@@ -50,6 +50,8 @@ def parser():
     handoff.add_argument("--unblock", help="阻塞已解除的依据")
     handoff.add_argument("--next", help="可以独立推进的事项")
     check = commands.add_parser("check", help="在可信项目中运行完整 pytest 并核验必测项")
+    check.add_argument("--timeout", type=int, metavar="SECONDS",
+                       help="本次 pytest 超时秒数，默认 120")
     check.add_argument("--show-failures", action="store_true",
                        help="将本次前 10 项失败或错误的标识与消息摘要写到 stderr，可能含敏感数据")
     check.add_argument("--hypothesis", default="", help="修复后重试的依据")
@@ -120,7 +122,8 @@ def dispatch(args):
         closing.revisit(root, args.stage, args.outcome, args.evidence)
         return workflow.resume(root)
     diagnostics = [] if args.show_failures else None
-    data = workflow.check(root, hypothesis=args.hypothesis, reopen=args.reopen, diagnostics=diagnostics)
+    data = workflow.check(root, hypothesis=args.hypothesis, reopen=args.reopen,
+                          diagnostics=diagnostics, timeout=args.timeout)
     for nodeid, message in diagnostics or ():
         print(f"pytest  {_excerpt(nodeid)}  {_excerpt(message)}", file=sys.stderr)
     return data

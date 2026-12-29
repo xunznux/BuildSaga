@@ -118,3 +118,21 @@ def test_resume_rechecks_private_directory_after_snapshot(project, monkeypatch, 
     monkeypatch.setattr(workflow, "_snapshot", snapshot_then_edit)
     with pytest.raises(ValueError, match="额外的 Git 规则|已受 Git 跟踪"):
         workflow.resume(project)
+
+
+def test_check_timeout_applies_to_one_attempt(project, capsys):
+    import json
+    from buildsaga.__main__ import main
+
+    (project / "test_app.py").write_text("def test_input(): pass")
+    command = ["--json", "-C", str(project), "check"]
+    for seconds in ("0", "-1", "9" * 50):
+        assert main([*command, "--timeout", seconds]) == 2
+        assert "--timeout" in json.loads(capsys.readouterr().out)["error"]
+    with store.database(project) as db:
+        assert not store.history(db)["runs"]
+    assert main([*command, "--timeout", "240"]) == 0
+    assert json.loads(capsys.readouterr().out)["status"] == "passed"
+    assert main(command) == 0
+    with store.database(project) as db:
+        assert [r["result"]["timeout"] for r in store.history(db)["runs"]] == [240, 120]

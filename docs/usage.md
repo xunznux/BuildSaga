@@ -69,7 +69,7 @@ buildsaga handoff auto --handback "编辑者已交还，页面修改已核对"
 
 进度保存在 Git 忽略的 `.buildsaga/local/`，包括 SQLite、工作区路径与内容摘要、运行结果、复盘和未发布稿。原始报告和终端输出不入库。目标、用例标识和说明仍需脱敏。忽略规则不提供加密或备份，清理工作树前请自行保存需要的材料。
 
-检查在仓库根运行全套 pytest，使用新报告、独立缓存和 120 秒超时。为保持范围一致，关闭第三方插件自动发现、环境中的 `PYTEST_*` 和 `addopts`。项目若依赖这些选项，请另按原流程验证。只支持常规 Python 测试标识。当前无法核验含子模块、未解决冲突或未忽略嵌套仓库的工作树。
+检查在仓库根运行全套 pytest，使用新报告、独立缓存和默认 120 秒超时。若已有证据表明需要更长时间，可用 `buildsaga check --timeout 240` 单次指定 pytest 时限（整数秒）。`history` 的运行结果记录 `timeout`。超时后先核实残留进程与副作用再决定是否重跑。为保持范围一致，关闭第三方插件自动发现、环境中的 `PYTEST_*` 和 `addopts`。项目若依赖这些选项，请另按原流程验证。只支持常规 Python 测试标识。当前无法核验含子模块、未解决冲突或未忽略嵌套仓库的工作树。
 
 每次接手会重新核对 Git 基线、分支、索引、工作区、未忽略的新文件、显式必测文件和 Python、pytest 版本。任何变化都保守地要求重验。其他忽略文件、外部链接的目标、远程服务、其他已安装依赖和环境变量的变化无法可靠检测，请主动重验。
 
@@ -140,6 +140,6 @@ See [cross-project verification](transfer.md#english) for `lesson` and `adopt`, 
 
 The Git-ignored `.buildsaga/local/` directory holds SQLite state, workspace paths and digests, test outcomes, reviews and unpublished drafts. Raw reports and terminal output stay out of the database. Remove sensitive data from goals, test IDs and notes. Back up materials before cleaning a worktree. Git ignores provide neither encryption nor backups.
 
-Checks run the full pytest suite from the repository root with a fresh report, isolated caches and a 120-second timeout. Plugin autoload, `PYTEST_*` variables and `addopts` are disabled. Run your project's usual validation separately if it depends on these settings. The preview targets standard Python test IDs. Submodules, unresolved conflicts and unignored nested repositories block verification.
+Checks run the full pytest suite from the repository root with a fresh report, isolated caches and a default timeout of 120 seconds. Use `buildsaga check --timeout 240` to set the pytest limit for one run in whole seconds. Run results in `history` record `timeout`. After a timeout, check for surviving processes and side effects before retrying. Plugin autoload, `PYTEST_*` variables and `addopts` are disabled. Run your project's usual validation separately if it depends on these settings. The preview targets standard Python test IDs. Submodules, unresolved conflicts and unignored nested repositories block verification.
 
 Each handoff compares Git HEAD, branch, index, worktree, unignored new files, explicitly required test files and Python and pytest versions. Any change invalidates the result. Rerun manually after changes to other ignored files, external symlink targets, remote services, other installed dependencies or environment variables.

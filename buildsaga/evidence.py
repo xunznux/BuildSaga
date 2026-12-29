@@ -108,7 +108,7 @@ def _parse_report(data: bytes, run: str, diagnostics=None) -> dict[str, str]:
 def run_pytest(root: Path, required: list[str], diagnostics=None, *, timeout: int = 120) -> dict:
     """Run the whole project. Only persist the verdict, IDs and report digest."""
     result = {
-        "passed": False, "exit_code": None,
+        "passed": False, "exit_code": None, "timeout": timeout,
         "cases": dict.fromkeys(required, "invalid"),
         "report_sha256": None,
     }
@@ -154,7 +154,7 @@ def run_pytest(root: Path, required: list[str], diagnostics=None, *, timeout: in
             with report.open("rb") as stream:
                 data = stream.read(_MAX_REPORT + 1)
     except subprocess.TimeoutExpired:
-        return dict(result, reason="pytest 执行超时，请检查耗时用例")
+        return dict(result, reason=f"pytest 执行超时（{timeout} 秒），请检查耗时用例与现场，再决定是否调整 --timeout")
     except OSError:
         return dict(result, reason="无法运行 pytest 或读取报告，请检查环境与权限")
 

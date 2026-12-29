@@ -240,7 +240,11 @@ def resume(root: Path, *, progress=False) -> dict:
         }
 
 
-def check(root: Path, *, hypothesis: str = "", reopen: str = "", diagnostics=None) -> dict:
+def check(root: Path, *, hypothesis: str = "", reopen: str = "", diagnostics=None,
+          timeout: int | None = None) -> dict:
+    # Reject invalid waits before opening a run. Poll backends may use signed 32-bit ms.
+    if timeout is not None and (type(timeout) is not int or not 1 <= timeout <= 2_147_483):
+        raise ValueError("请用 --timeout 指定 1 到 2147483 之间的整数秒数")
     with store.database(root, write=True) as db:
         plan = _plan(db)
         store.ensure_idle(db)
@@ -260,7 +264,8 @@ def check(root: Path, *, hypothesis: str = "", reopen: str = "", diagnostics=Non
         run_id = store.begin(db, plan["stage"], before, hypothesis)
 
     # A crash leaves an open attempt. Recovery must not repeat a command.
-    result = run_pytest(root, plan["required"], diagnostics)
+    options = {} if timeout is None else {"timeout": timeout}
+    result = run_pytest(root, plan["required"], diagnostics, **options)
     if reopen:
         result["reopen"] = reopen
     result["during"] = _diff(before, _snapshot(root, plan["required"]))
