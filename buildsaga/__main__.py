@@ -168,7 +168,8 @@ def summary(data, *, show_review=False):
         else:
             lines.append(f"  简报独立保存，查看用 brief {item['id']}")
     if data.get("timeline"):
-        lines.append(f"当前必测项通过  {data['verified']}/{len(data['required'])}（仅工程检查）")
+        scope = f"仅对应简报 {linked['id']} 的工程检查" if linked else "仅工程检查"
+        lines.append(f"当前必测项通过  {data['verified']}/{len(data['required'])}（{scope}）")
         for item in data["timeline"]:
             lines.append(f"  {item['stage']}  {item['goal']}  ·  {item['source']}")
             if item["reason"]:

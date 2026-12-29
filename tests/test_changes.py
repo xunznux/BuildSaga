@@ -34,7 +34,7 @@ def test_compare_decisions(repo, capsys):
     discovery.start(repo, "无关项目")
     old = original["requirements"]
     new = [old[1] | dict(expected="新结果"), old[0] | dict(id="R3")]
-    save(repo, "i3", requirements=new, evidence=[source], assumption="<img>")
+    save(repo, "i3", requirements=new, evidence=[source, *original["evidence"]], assumption="<img>")
     discovery.start(repo, "另一个方向")
     db_file = repo / ".buildsaga/local/state.sqlite"
     before = db_file.read_bytes()
@@ -45,6 +45,7 @@ def test_compare_decisions(repo, capsys):
     pause = report["decisions"][1]
     assert pause["added"] == [source] and pause["omitted"] == original["evidence"]
     assert not report["decisions"][2]["added"]
+    assert report["decisions"][2]["restored"] == original["evidence"]
     assert report["fields"] == {"assumption": {"before": original["assumption"], "after": "<img>"}}
     assert report["requirements"] == {
         "R1": {"before": old[0], "after": None},
@@ -104,6 +105,7 @@ def test_plan_before_and_after(repo):
     status = workflow.resume(repo, progress=True)
     assert status["brief"]["checks"] == {"R1": "passed", "R2": "passed"}
     assert "changes i2 i4" in summary(status) and "新增 R3" in summary(status)
+    assert "仅对应简报 i2 的工程检查" in summary(status)
     assert "修改 R2" in summary(status) and status["verified"] == 1
     workflow.make_plan(repo, None, None, None, reason="补一份", brief_id="i4", pairs=pairs + [f"R3={EXTRA}"])
     revised = workflow.resume(repo, progress=True)

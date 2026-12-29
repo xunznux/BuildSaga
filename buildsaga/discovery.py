@@ -216,10 +216,19 @@ def compare(db, start, end=None):
     keys = ("id", "decision", "reason", "next")
     decisions = [{k: first[k] for k in keys}]
     current = first
+    seen = {frozenset(e.items()) for e in first["evidence"]}
     for item in store.later_briefs(db, first, stop):
         old, new = current["evidence"], item["evidence"]
-        decisions.append({**{k: item[k] for k in keys},
-                          "added": _difference(new, old), "omitted": _difference(old, new)})
+        added, restored = [], []
+        for evidence in _difference(new, old):
+            key = frozenset(evidence.items())
+            if key in seen and evidence not in old:
+                restored.append(evidence)
+            else:
+                added.append(evidence)
+        seen.update(frozenset(e.items()) for e in new)
+        decisions.append({**{k: item[k] for k in keys}, "added": added, "restored": restored,
+                          "omitted": _difference(old, new)})
         current = item
     if current is first:
         raise ValueError("该版本没有后续简报，请用 brief 查看内容或指定更早的版本")
@@ -238,11 +247,11 @@ def requirement_label(change):
 
 def changes_markdown(report):
     lines = [f"# {_literal(report['idea'])}　{report['from']} → {report['to']}",
-             "", "## 逐版决定与依据", "", "依据相对上一版列出。未列出不代表已否定。"]
+             "", "## 逐版决定与依据", "", f"起点依据见 brief {report['from']}。逐版比较条目，重新列入不算新实测。"]
     for step in report["decisions"]:
         lines += ["", f"### {step['id']} · {DECISIONS[step['decision']]}", "",
                   _literal(step["reason"]), "", "**后续**　" + _literal(step["next"]), ""]
-        for key, label in (("added", "新增"), ("omitted", "未列出")):
+        for key, label in (("added", "本版列入"), ("restored", "重新列入"), ("omitted", "未列出")):
             for e in step.get(key, ()):
                 lines.append(f"- {label} · " + _evidence_line(e))
     lines += ["", "## 首尾范围变化", ""]
