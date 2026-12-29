@@ -124,11 +124,15 @@ def run_pytest(root: Path, required: list[str], *, timeout: int = 120) -> dict:
     env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
     try:
         with TemporaryDirectory(prefix="buildsaga-") as directory:
-            report = Path(directory) / "junit.xml"
+            scratch = Path(directory)
+            report = scratch / "junit.xml"
+            # -B prevents writes but can still load a stale timestamp-based .pyc.
+            # Isolate reads too, and retain pytest's cache fixture for this run.
             command = [
-                sys.executable, "-IB", str(Path(__file__).resolve()),
+                sys.executable, "-IB", "-X", f"pycache_prefix={scratch / 'pycache'}",
+                str(Path(__file__).resolve()),
                 "--rootdir=.", "--confcutdir=.", "-o", "addopts=",
-                "-p", "no:cacheprovider", "-o", "junit_family=xunit2",
+                "-o", f"cache_dir={scratch / 'pytest-cache'}", "-o", "junit_family=xunit2",
                 "-o", f"junit_suite_name={run}", "-o", "xfail_strict=true",
                 f"--junitxml={report}", "-q", ".",
             ]

@@ -1,4 +1,8 @@
+import os
+from pathlib import Path
+import py_compile
 import subprocess
+import sys
 
 import pytest
 
@@ -64,6 +68,48 @@ def test_full_suite_ignores_selection_options_and_catches_other_failures(tmp_pat
     assert not result["passed"]
     assert result["exit_code"] == 1
     assert result["cases"] == {FIRST: "passed"}
+
+
+def test_same_size_edit_with_unchanged_timestamp_cannot_reuse_old_bytecode(tmp_path):
+    module = tmp_path / "ledger.py"
+    module.write_text("count = 3\n")
+    timestamp = module.stat().st_mtime_ns
+    # Explicit path also works when BuildSaga itself is running this test.
+    cached = tmp_path / "__pycache__" / f"ledger.{sys.implementation.cache_tag}.pyc"
+    py_compile.compile(str(module), cfile=str(cached), doraise=True,
+                       invalidation_mode=py_compile.PycInvalidationMode.TIMESTAMP)
+    original = cached.read_bytes()
+    module.write_text("count = 2\n")
+    os.utime(module, ns=(timestamp, timestamp))
+    (tmp_path / "test_sample.py").write_text(
+        "from ledger import count\ndef test_first(): assert count == 3\n"
+    )
+    assert run_pytest(tmp_path, [FIRST])["cases"] == {FIRST: "failed"}
+    assert cached.read_bytes() == original
+
+
+def test_pytest_cache_fixture_is_isolated_even_in_nested_checks(tmp_path):
+    source = Path(__file__).resolve().parents[1]
+    (tmp_path / "test_sample.py").write_text(
+        f"""import sys
+sys.path.insert(0, {str(source)!r})
+from buildsaga.evidence import run_pytest
+
+def test_first(cache, tmp_path):
+    assert cache.get("checks/result", None) is None
+    cache.set("checks/result", "outer")
+    (tmp_path / "test_inner.py").write_text(
+        'def test_inner(cache): assert cache.get("checks/result", None) is None'
+    )
+    assert run_pytest(tmp_path, ["test_inner.py::test_inner"])["passed"]
+    assert cache.get("checks/result", None) == "outer"
+    assert not (tmp_path / ".pytest_cache").exists()
+""",
+        encoding="utf-8",
+    )
+    assert run_pytest(tmp_path, [FIRST])["passed"]
+    assert run_pytest(tmp_path, [FIRST])["passed"]
+    assert not (tmp_path / ".pytest_cache").exists()
 
 
 def test_previous_pass_cannot_replace_missing_report(tmp_path):
