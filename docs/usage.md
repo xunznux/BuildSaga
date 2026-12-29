@@ -36,6 +36,8 @@ buildsaga --json -C ./my-project resume
 
 在有效任务上运行 `buildsaga progress` 对照历次目标、修订原因、历史收尾、改进复验和当前有效的必测项。工程通过数只统计本次约定的条件。过期结果显示为历史线索。用 `history` 查每次运行。按进度中的编号用 [`changes i2 i4`](discovery.md#回看为什么改了需求) 回查简报与验收变化。使用 Skill 时可从一个问题开始，[交付指南](../skills/buildsaga/references/delivery.md)说明如何识别假设、选取失败样本和组织交付。
 
+若 `resume` 或 `check` 提示只沿用旧用例，先看 `--json` 输出的 `brief.recheck`。例如旧测试能保留同账户的两笔同额消费，改版还要求跨账户的同号交易各存一笔。用相同编号分别导入，核对页面、响应和独立读库结果。保留原断言，补齐漏掉的检查。需要调整映射时，用 `revise --brief` 带上原因和完整的新旧映射，再运行 `check`。提示依据标识和已采纳简报的变化，不会自动生成测试或判断断言充分。
+
 ```sh
 buildsaga handoff hybrid --reserve "导入页面" --until "用户确认交回页面" --next "检查解析器"
 buildsaga handoff learning --learn "预测同额的两笔交易是否都留下"
@@ -106,6 +108,8 @@ Use the project's pytest workflow for everyday debugging. Run `check` when you n
 ### Plan, execute and review
 
 For an active task, use `buildsaga progress` to compare goals, revision reasons, historical sign-offs, follow-up decisions and current required checks. Stale passes count only as historical evidence. Use `history` for individual attempts. Follow the IDs shown in progress with [`changes i2 i4`](discovery.md#trace-a-change-in-requirements) to review changed decisions and requirements. The [skill delivery guide](../skills/buildsaga/references/delivery.md) covers scoping a problem, identifying assumptions and testing counterexamples.
+
+If `resume` or `check` flags reused test IDs, inspect `brief.recheck` in the `--json` output. A test for two equal purchases within one account may miss a new requirement to keep the same ID in two accounts. Import the same ID into each and compare the page, response and an independent database read. Keep the original assertions and add the missing checks. To revise the mapping, pass the reason and all old and new mappings to `revise --brief`, then run `check` again. The reminder uses IDs and adopted brief changes. It cannot generate tests or judge their coverage.
 
 ```sh
 buildsaga handoff hybrid --reserve "Import page" --until "Editor returns the page" --next "Check parser"

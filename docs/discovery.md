@@ -46,7 +46,9 @@ buildsaga --json changes i2
 
 - `changes` 比较同一想法的两版。省略末版时取该想法的最新版本。逐版列出决定、理由、下一步和依据变化，再对照首尾范围和验收要求。可从 `brief i2` 查起点的完整依据。中间版本的完整要求用对应编号回查。
 - 按要求编号比较操作、预期和反例。未列出只表示该版没有写。依据按完整内容比较，改写视为移出和列入，曾在本次范围出现的同一条依据可重新列入。程序不判断来源真假或因果。
-- `progress` 分开显示已纳入计划的修订和最新提案。新要求或改过的要求如果只沿用上版工程计划已有的必测标识，会提醒你检查断言。同名用例可能已经修改，新标识也可能只测旧行为。用反例验证，查看总数旁的基线版本。
+- `progress` 分开显示已纳入计划的修订和最新提案。总数旁列出生效的简报版本。
+- 同一任务先后采纳多版简报时，`resume`、`check` 和 `progress` 会逐条回看要求最近一次新增或修改。如果当前映射全部来自那次变更前的工程必测项，`brief.recheck` 会列出版本、要求编号、操作、预期和反例。只改理由不会清除此提示。
+- `brief.comparison.reused` 只描述最近一对已采纳简报。即使那里为空，更早变更的要求仍可能需要复核。同名用例可能已有新断言，新增标识也可能只测旧行为。提示不改变核验结果。
 
 ### 接续一个想法
 
@@ -152,4 +154,6 @@ buildsaga --json changes i2
 
 - Compare two revisions of one idea in chronological order. Omit the end ID for the latest revision of that idea. Follow decisions, reasons, next steps and evidence changes through each revision, then compare scope and requirements at the endpoints. Use `brief i2` for starting evidence and `brief` with an intermediate ID for its full requirements.
 - Requirements match by ID and compare action, expectation and counterexample. Omission means only that a revision leaves the item out. Evidence matches all fields. Rewording removes and adds an entry. Identical records can reappear within the range. The tool cannot establish truth or causality.
-- `progress` separates adopted changes from pending proposals. A new or modified requirement mapped entirely to previously required test IDs prompts an assertion review. The same ID may have new assertions and a new ID may still exercise old behavior. Check the baseline beside the pass count and try a counterexample.
+- `progress` separates adopted changes from pending proposals. The pass count identifies the effective brief.
+- When a task adopts successive briefs, `resume`, `check` and `progress` look back to the last addition or change of each requirement. If every test ID currently mapped to it was already required immediately before that change, `brief.recheck` lists the two revisions, requirement ID, action, expected outcome and counterexample. Revising only the rationale keeps the reminder.
+- `brief.comparison.reused` describes only the latest pair of adopted briefs. Even with that list empty, earlier changes may still need review. A stable ID can cover new behavior and a new ID can still exercise old assertions. The reminder does not change the check result.
