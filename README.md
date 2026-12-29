@@ -8,11 +8,11 @@
 
 ## 中文
 
-[产品能力](#产品能力) · [技术流程](#技术流程)
+[产品能力](#产品能力) · [技术流程](#技术流程) · [首版产品方案](docs/product.md#中文)
 
 **BuildSaga 是为独立开发者设计的 AI 研发助手。** 我们希望它能帮你把一个模糊的想法做成真正有人用的产品，也能把开发过程中的取舍、失败和发现，变成下一个项目用得上的经验。
 
-目前项目处于构想阶段，尚无可安装的版本。下文介绍我们希望实现的体验。
+目前项目处于设计阶段，尚无可安装的版本。首版计划从 Codex 中的一个对话入口开始，配合本地程序记录进度和核对验收结果。
 
 我喜欢这个名字的原因是，它能够同时容纳我们想做的三件事。
 
@@ -21,6 +21,8 @@
 - **造物志**：既有创造产品的含义，也有沉淀知识、记录经验的含义。
 
 ### 产品能力
+
+下面是我们设想的完整体验。[首版](docs/product.md#中文)先做到能在本地复现和交付，自动部署留待后续。
 
 你可以带着明确的需求开始，也可以只说说自己的兴趣、能投入的时间，或一件反复困扰你的小事。
 
@@ -66,11 +68,11 @@
 
 ## English
 
-[Product overview](#product-overview) · [Technical workflow](#technical-workflow)
+[Product overview](#product-overview) · [Technical workflow](#technical-workflow) · [First release proposal](docs/product.md#english)
 
 **BuildSaga is an AI assistant for independent developers.** Our goal is to help you turn a rough idea into a product people use and carry what you learn from each decision, setback, and discovery into your next project.
 
-BuildSaga is at the concept stage. There’s no installable release yet. Here’s the experience we want to create.
+BuildSaga is in the design stage. There’s no installable release yet. We plan to start with a single conversational entry point in Codex and a local program to track work and check the results.
 
 I like the name because it captures three things we want to do.
 
@@ -79,6 +81,8 @@ I like the name because it captures three things we want to do.
 - **造物志** (*Zàowùzhì*) brings together the act of making something and keeping a record of what we learned along the way.
 
 ### Product overview
+
+This is the longer-term vision. The [first release](docs/product.md#english) focuses on reproducible local delivery. Automated deployment comes later.
 
 You can start with a specific request, tell BuildSaga what interests you and how much time you have, or describe a problem you keep running into.
 
