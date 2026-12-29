@@ -266,21 +266,17 @@ def changes_markdown(report):
     return "\n".join(lines)
 
 
-def comparison(db, task, linked):
-    """Prioritize an outstanding decision. Never carry test verdicts onto a new brief."""
-    if linked["superseded"]:
-        before, after = linked, linked["latest"]
-    else:
-        before, after = store.previous_baseline(db, task, linked), linked
-        if not before:
-            return None
+def comparison(before, after):
+    """Compare declared requirements. Never carry test verdicts onto a new brief."""
     diffs = requirement_changes(before, after)
-    old_nodes = {node for nodes in before["mapping"].values() for node in nodes}
-    reused = [rid for rid, diff in diffs.items()
-              if diff["after"] and "mapping" in after and set(after["mapping"][rid]) <= old_nodes]
-    return {
-        "from": before["id"], "to": after["id"], "reused": reused,
+    result = {
+        "from": before["id"], "to": after["id"],
         "added": [rid for rid, diff in diffs.items() if not diff["before"]],
         "omitted": [rid for rid, diff in diffs.items() if not diff["after"]],
         "modified": [rid for rid, diff in diffs.items() if diff["before"] and diff["after"]],
     }
+    if "mapping" in after:
+        old_nodes = set(before["required"])
+        result["reused"] = [rid for rid, diff in diffs.items()
+                            if diff["after"] and set(after["mapping"][rid]) <= old_nodes]
+    return result

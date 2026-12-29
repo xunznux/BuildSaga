@@ -331,11 +331,18 @@ def later_briefs(db, start, end):
 
 
 def previous_baseline(db, task, linked):
-    """Last different product baseline in this task, even after engineering-only revisions."""
+    """Get the preceding product baseline and the checks just before adopting this one."""
+    ref = linked["id"][1:]
     row = db.execute("""
-        SELECT b.*, l.mapping
-        FROM brief_links l JOIN plans p USING(stage) JOIN briefs b ON b.id=l.brief
+        SELECT b.* FROM brief_links l JOIN plans p USING(stage) JOIN briefs b ON b.id=l.brief
         WHERE p.task=? AND l.brief<>? ORDER BY p.revision DESC LIMIT 1
-    """, (task, linked["id"][1:])).fetchone()
+    """, (task, ref)).fetchone()
     if row:
-        return dict(_brief(row), mapping=json.loads(row["mapping"]))
+        # Direct engineering revisions may have added tests since the previous brief.
+        plan = db.execute("""
+            SELECT required FROM plans WHERE task=? AND revision=(
+                SELECT min(p.revision)-1 FROM plans p JOIN brief_links l USING(stage)
+                WHERE p.task=? AND l.brief=?
+            )
+        """, (task, task, ref)).fetchone()
+        return dict(_brief(row), required=json.loads(plan["required"]))

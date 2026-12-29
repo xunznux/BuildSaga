@@ -191,8 +191,11 @@ def resume(root: Path, *, progress=False) -> dict:
         result = (run and run["result"]) or {}
         if linked := store.linked_brief(db, plan["task"]):
             extra["brief"] = discovery.trace(linked, status, result.get("cases", {}))
-            if progress and (comparison := discovery.comparison(db, plan["task"], linked)):
-                extra["brief"]["comparison"] = comparison
+            if progress:
+                if linked["superseded"]:
+                    extra["brief"]["proposal"] = discovery.comparison(linked, linked["latest"])
+                if previous := store.previous_baseline(db, plan["task"], linked):
+                    extra["brief"]["comparison"] = discovery.comparison(previous, linked)
         run_id = run["run_id"] if run else None
         review = closing.inspect_review(root, db, plan["stage"], run_id)
         followups = closing.pending(db)

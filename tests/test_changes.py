@@ -112,3 +112,20 @@ def test_plan_before_and_after(repo):
     assert "R2" in revised["brief"]["comparison"]["reused"]
     workflow.make_plan(repo, "工程变动", [CASE, EXTRA], "direct", reason="保留基线")
     assert "changes i2 i4" in summary(workflow.resume(repo, progress=True))
+
+
+def test_intermediate_engineering_revision_and_new_proposal(repo):
+    discovery.start(repo, "多用途")
+    req = save(repo, "i1")["requirements"]
+    workflow.make_plan(repo, None, None, None, brief_id="i2", pairs=[f"R1={CASE}", f"R2={CASE}"])
+    workflow.make_plan(repo, "新增独立检查", [CASE, EXTRA], "direct", reason="先加检查")
+    updated = [req[0], req[1] | dict(expected="分开核对")]
+    save(repo, "i2", requirements=updated)
+    pairs = [f"R1={CASE}", f"R2={EXTRA}"]
+    workflow.make_plan(repo, None, None, None, reason="增加归档", brief_id="i3", pairs=pairs)
+    assert workflow.resume(repo, progress=True)["brief"]["comparison"]["reused"] == ["R2"]
+    save(repo, "i3", requirements=updated, reason="复查交付")
+    status = workflow.resume(repo, progress=True)
+    assert status["brief"]["proposal"]["from"] == "i3"
+    assert status["brief"]["comparison"]["from"] == "i2"
+    assert all(part in summary(status) for part in ("changes i3 i4", "changes i2 i3", "R2 仅沿用"))
