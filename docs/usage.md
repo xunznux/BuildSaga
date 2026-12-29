@@ -8,23 +8,29 @@
 
 ### 接手一个项目
 
-先准备一个可信的 Git 工作树。用装有目标项目依赖和 pytest 的 Python 环境，从 BuildSaga 源码根目录运行 `python -m pip install .`。开发时可改用 `python -m pip install -e ".[test]"`。演示使用 Python 3.13 和 pytest 8.4.2。
+在可信 Git 项目的 Python 3.11 以上测试环境安装 BuildSaga。已经安装的项目可以直接继续。使用本地源码时，从 BuildSaga 根目录运行 `python -m pip install .`。拿到本地 wheel 时，用实际文件路径替换 `python -m pip install ./buildsaga-0.1.0a8-py3-none-any.whl` 中的示例路径。也可以用 `uv pip install --python .venv/bin/python ./buildsaga-0.1.0a8-py3-none-any.whl`。沿用目标项目的依赖与 pytest，本仓开发环境可用 `python -m pip install -e ".[test]"`。
 
-在 Codex 中引用 [BuildSaga Skill](../skills/buildsaga/SKILL.md) 的本地路径，或在已启用该 Skill 的会话里说「用 $buildsaga 接手这个项目，告诉我哪些检查还有效」。需要时指定虚拟环境。安装 Python 包不会改写你的 Codex 配置。没有自动加载 Skill 时请显式点名或提供路径。
+**交给 Codex。** 在目标项目说「用当前可信环境的 `buildsaga skill` 找到并阅读指南。帮我修好书单去重，忽略首尾空白，保留书名中间的空格。」命令即使在仓库外也能返回随包的 [SKILL.md](../skills/buildsaga/SKILL.md) 绝对路径。无需改个人配置或手填用例名。
 
-也可以直接用命令行。下面假设项目已有两条测试，请换成自己的项目路径与完整 pytest 用例标识。只查状态用第一条即可。
+- 只想查看时说「用 BuildSaga 看一下进度，先别改」。换会话说「用 BuildSaga 继续」。若宿主还未启用 Skill，再给出上面的定位命令或实际文件路径。安装 Python 包不会让宿主自动加载 Skill。
+- 未激活环境时可指定可信可执行文件，如 `.venv/bin/buildsaga skill`。首次 `resume` 会显示当前 Python 与 pytest 的安装信息。它不加载项目测试。若缺少 pytest，先确认选对项目环境。只有想法时仍可整理简报。
+
+**直接使用命令行。** 以下示例以已有测试的可信项目为例。把路径换成实际名称。只查状态用第一条。
 
 ```sh
-buildsaga -C ./my-project inspect
-buildsaga -C ./my-project plan "中断后重试，所有交易各出现一次" \
-  --source "账单导入验收" \
-  --require tests/test_bill.py::test_retry \
-  --require tests/test_bill.py::test_all_rows
+buildsaga -C ./my-project resume
+buildsaga -C ./my-project plan "书名去掉两端空白后按首次出现去重" --collect-file tests/test_shelf.py
 buildsaga -C ./my-project check
 buildsaga --json -C ./my-project resume
 ```
 
-`-C` 默认为当前目录。加 `--json` 可获得机器可读结果。两者均放在子命令前。只有 `check` 会执行项目测试及其钩子，使用当前用户权限。请先确认项目可信。
+`-C` 默认为当前目录，与 `--json` 一样放在子命令前。以下三种方式按场景选择。
+
+- 整个文件都应必测时，`plan` 和 `revise` 可重复传入 `--collect-file`，路径相对 Git 根目录。pytest 会**导入全项目测试并运行收集钩子**，BuildSaga 从中选出指定文件当次收集到的完整标识。收集限时 120 秒。任一文件未收集到用例、收集失败或检测到工作区变化，都不建立这份计划。先检查副作用再决定是否重试。
+- 只选部分用例时，用 `--require 'tests/test_shelf.py::TestList::test_title[mid space]'`。可与其他文件的收集结果合并，避免重复。单独使用 `--require` 建计划不启动 pytest。
+- 按简报验收用 [`--brief` 与逐条 `--map`](discovery.md#中文)，不能与按文件收集合用。
+
+**仅在可信且已获准的项目使用收集与核验。** 它们以当前用户权限运行。参数名可能包含样本原值。选中的标识会显示并写入本地历史，先确认可以保存，必要时在 pytest 使用脱敏的 `ids=`。收集成功仅表示建立了待验清单。后续加用例不会自动改变清单，旧用例删除仍会报缺失。`check` 会运行整个套件，另需拿真实入口核对目标。
 
 ### 四项必测都通过，为什么整套还失败
 
@@ -81,23 +87,29 @@ Have an idea but no tests yet? Start with [the product brief](discovery.md#engli
 
 ### Pick up a project
 
-Start with a trusted Git worktree. From the BuildSaga source root, run `python -m pip install .` in the Python environment containing the target project's dependencies and pytest. For development, use `python -m pip install -e ".[test]"`. The demo uses Python 3.13 and pytest 8.4.2.
+Use the trusted test environment of your Git project with Python 3.11 or later. Skip installation if BuildSaga is already available. Run `python -m pip install .` from the BuildSaga source root, or use your actual local wheel path with `python -m pip install ./buildsaga-0.1.0a8-py3-none-any.whl` or `uv pip install --python .venv/bin/python ./buildsaga-0.1.0a8-py3-none-any.whl`. Keep the target project's dependencies and pytest. For BuildSaga development use `python -m pip install -e ".[test]"`.
 
-Give Codex the local path to the [BuildSaga skill](../skills/buildsaga/SKILL.md), or ask “Use $buildsaga to pick up this project and tell me which checks are still valid” where the skill is available. Specify the virtual environment if needed. Installing the Python package leaves your Codex configuration untouched. If the skill isn't discovered, name it explicitly or provide its path.
+**Ask Codex.** In the target project, say “Run `buildsaga skill` in this trusted environment and follow the guide. Fix book list duplicates. Ignore surrounding whitespace and keep spaces inside titles.” The command prints the absolute path to the bundled [SKILL.md](../skills/buildsaga/SKILL.md) even outside Git. You can leave the test IDs to Codex.
 
-For the CLI, substitute your repository and exact pytest node IDs. The first command alone checks status.
+- For a read-only update, say “Check progress with BuildSaga. Leave the project unchanged.” In a new session say “Continue with BuildSaga.” If the host hasn't loaded the skill, give it the lookup command or the actual path again. Installing the package leaves Codex settings untouched.
+- You can point to a trusted executable such as `.venv/bin/buildsaga skill` without activating the environment. On a new project, `resume` reports Python and pytest installation metadata without loading project tests. Check the environment if pytest is missing. You can still work on an idea without it.
+
+**Use the CLI directly.** Substitute a trusted project and its actual test file. The first command alone checks status.
 
 ```sh
-buildsaga -C ./my-project inspect
-buildsaga -C ./my-project plan "After a retry, each transaction appears once" \
-  --source "Statement import requirements" \
-  --require tests/test_bill.py::test_retry \
-  --require tests/test_bill.py::test_all_rows
+buildsaga -C ./my-project resume
+buildsaga -C ./my-project plan "Trim book titles and keep first occurrences in order" --collect-file tests/test_shelf.py
 buildsaga -C ./my-project check
 buildsaga --json -C ./my-project resume
 ```
 
-Put `-C` and `--json` before the subcommand. The default project is the current directory. Only `check` runs project tests and hooks, with your user permissions. Use it only on trusted projects.
+Put `-C` and `--json` before the subcommand. The project defaults to the current directory. Choose the appropriate scope.
+
+- For whole test files, repeat `--collect-file` on `plan` or `revise` with paths relative to the Git root. pytest **imports tests and runs collection hooks across the project**. BuildSaga pins the exact IDs collected in the selected files. Collection has a 120-second timeout. An empty selection for any file, a collection error or a detected worktree change prevents creation of the plan. Check for side effects before retrying.
+- For individual cases, use `--require 'tests/test_shelf.py::TestList::test_title[mid space]'`. Combine it with other files if needed, avoiding duplicate IDs. Planning with only `--require` never starts pytest.
+- For a brief, keep [`--brief` with explicit `--map` entries](discovery.md#english). File collection is unavailable in this mode.
+
+**Collect and check only in trusted, authorized projects.** Both run with your permissions. Parameter IDs may include input values. Selected IDs are displayed and saved in local history. Verify them first and use safe pytest `ids=` labels if necessary. Collection leaves every item unverified. New tests do not automatically join the required list. Removed tests still show up as missing. Run `check` for the complete suite and verify the user-facing behavior separately.
 
 ### Why a suite can fail with four passing required tests
 

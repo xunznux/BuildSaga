@@ -22,6 +22,8 @@
 
 ### 快速体验
 
+**已有项目，直接说目标。** [安装到可信的项目测试环境](docs/usage.md#接手一个项目)后，告诉 Codex「用当前环境的 `buildsaga skill` 找到指南并按它接手。修好书单里带空格的重复书名，保留书名中间的空格。」它会核对已有改动、选择检查并验证实际结果。换会话说「用 BuildSaga 继续」。安装包自带指南，不会修改个人配置。
+
 **先试一个想法。** 在 Codex 里引用 [BuildSaga Skill](skills/buildsaga/SKILL.md)，告诉它「交片前我总担心漏掉照片。先帮我判断值得做什么」。Codex 负责查证和撰写简报，可以建议先查证、暂缓或小试。命令行在本地保存每版决定，并把具体要求接到工程检查。
 
 需要 Git 和 Python 3.11 以上版本。在仓库根目录用 [uv](https://docs.astral.sh/uv/) 运行，也可以在独立环境中用 `python -m pip install -e ".[test]"` 安装后用 `python examples/discovery.py` 或 `python examples/handoff.py`。
@@ -106,6 +108,8 @@ I like the name because it captures three things we want to do.
 - **造物志** (*Zàowùzhì*) brings together the act of making something and keeping a record of what we learned along the way.
 
 ### Quick start
+
+**Already have a project?** [Install in its trusted test environment](docs/usage.md#pick-up-a-project) and tell Codex “Use `buildsaga skill` in this environment to find and follow the guide. Fix duplicate book titles caused by surrounding spaces. Keep spaces inside titles.” Codex can inspect edits, select checks and verify the result. In a new session, say “Continue with BuildSaga.” The package includes the guide and leaves personal settings untouched.
 
 **Start with an idea.** Point Codex to the [BuildSaga skill](skills/buildsaga/SKILL.md) and say “I worry about missing a photo when I deliver a shoot. What is worth trying first?” Codex checks available evidence, writes the brief and recommends researching further, pausing or running a small experiment. The CLI saves revisions locally and links requirements to engineering checks.
 
