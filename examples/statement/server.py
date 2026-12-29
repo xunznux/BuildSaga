@@ -58,23 +58,33 @@ def parse(data):
     return records
 
 
-def entries(db):
+def entries(db, account=None):
+    if account is not None:
+        rows = db.execute("SELECT id,time,merchant,cents FROM scoped_entries "
+                          "WHERE account=? ORDER BY id", (account,))
+        return [dict(row) for row in rows]
     return [dict(row) for row in db.execute("SELECT id,time,merchant,cents FROM entries ORDER BY id")]
 
 
-def import_rows(db, records, after_commit=None):
+def import_rows(db, records, after_commit=None, *, account=None):
+    if account is None:
+        insert = ("INSERT INTO entries (id,time,merchant,cents) VALUES (:id,:time,:merchant,:cents) "
+                  "ON CONFLICT(id) DO NOTHING")
+        lookup = "SELECT id,time,merchant,cents FROM entries WHERE id=:id"
+    else:
+        insert = ("INSERT INTO scoped_entries (account,id,time,merchant,cents) "
+                  "VALUES (:account,:id,:time,:merchant,:cents) ON CONFLICT(account,id) DO NOTHING")
+        lookup = "SELECT id,time,merchant,cents FROM scoped_entries WHERE account=:account AND id=:id"
     inserted = skipped = 0
     conflicts = []
     for line, incoming in enumerate(records, 2):
         number = incoming["id"]
         # Each transaction has a single winner, even for overlapping requests.
         with db:
-            cursor = db.execute(
-                "INSERT INTO entries (id,time,merchant,cents) VALUES (:id,:time,:merchant,:cents) "
-                "ON CONFLICT(id) DO NOTHING", incoming,
-            )
+            params = dict(incoming, account=account)
+            cursor = db.execute(insert, params)
             if not cursor.rowcount:
-                existing = dict(db.execute("SELECT * FROM entries WHERE id=?", (number,)).fetchone())
+                existing = dict(db.execute(lookup, params).fetchone())
                 if existing == incoming:
                     skipped += 1
                 else:
@@ -83,7 +93,7 @@ def import_rows(db, records, after_commit=None):
         inserted += 1
         if after_commit:
             after_commit(incoming)
-    return dict(entries=entries(db), inserted=inserted, skipped=skipped, conflicts=conflicts)
+    return dict(entries=entries(db, account), inserted=inserted, skipped=skipped, conflicts=conflicts)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -113,8 +123,9 @@ class Handler(BaseHTTPRequestHandler):
         if not self.same_origin():
             return self.reply(403, {"error": "请从本地账本打开"})
         path = urlsplit(self.path).path
-        if path == "/api/entries":
-            return self.ledger()
+        match = re.fullmatch(r"/api/(?:accounts/(daily|travel)/)?entries", self.path)
+        if match:
+            return self.ledger(account=match[1])
         name = "index.html" if path == "/" else path[1:]
         if name not in ASSETS:
             return self.reply(404, {"error": "找不到文件"})
@@ -124,7 +135,8 @@ class Handler(BaseHTTPRequestHandler):
         if (not self.same_origin() or self.headers.get("X-Statement") != "1"
                 or self.headers.get("Sec-Fetch-Site") not in (None, "same-origin")):
             return self.reply(403, {"error": "请从本地账本导入"})
-        if self.path != "/api/import":
+        match = re.fullmatch(r"/api/(?:accounts/(daily|travel)/)?import", self.path)
+        if not match:
             return self.reply(404, {"error": "找不到导入接口"})
         if self.headers.get_content_type() != "text/csv":
             return self.reply(415, {"error": "仅支持 CSV 文件"})
@@ -141,16 +153,18 @@ class Handler(BaseHTTPRequestHandler):
             records = parse(data)
         except ValueError as exc:
             return self.reply(400, {"error": str(exc)})
-        self.ledger(records)
+        self.ledger(records, account=match[1])
 
-    def ledger(self, records=None):
+    def ledger(self, records=None, *, account=None):
         try:
             with closing(sqlite3.connect(self.server.db)) as db:
                 db.row_factory = sqlite3.Row
                 if records is None:
-                    report = {"entries": entries(db)}
+                    report = {"entries": entries(db, account)}
                 else:
-                    report = import_rows(db, records, self.server.after_commit)
+                    report = import_rows(db, records, self.server.after_commit, account=account)
+                if account is not None:
+                    report["account"] = account
         except ConnectionAbortedError:
             # The test harness can interrupt an import after a durable commit.
             self.close_connection = True
@@ -165,6 +179,11 @@ def make_server(db, port=0, *, after_commit=None):
         connection.execute(
             "CREATE TABLE IF NOT EXISTS entries (id TEXT PRIMARY KEY NOT NULL, "
             "time TEXT NOT NULL, merchant TEXT NOT NULL, cents INTEGER NOT NULL)"
+        )
+        # Keep legacy rows in their original ledger. Its owners cannot be inferred.
+        connection.execute(
+            "CREATE TABLE IF NOT EXISTS scoped_entries (account TEXT NOT NULL, id TEXT NOT NULL, "
+            "time TEXT NOT NULL, merchant TEXT NOT NULL, cents INTEGER NOT NULL, PRIMARY KEY(account,id))"
         )
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.db = db

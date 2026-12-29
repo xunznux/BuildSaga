@@ -33,13 +33,14 @@ def serve(path, after_commit=None):
             thread.join()
 
 
-def request(address, body=None, *, status=200, **headers):
+def request(address, body=None, *, status=200, account=None, **headers):
+    prefix = "/api" if account is None else f"/api/accounts/{account}"
     with closing(HTTPConnection(*address, timeout=5)) as client:
         if body is None:
-            client.request("GET", "/api/entries", headers=headers)
+            client.request("GET", prefix + "/entries", headers=headers)
         else:
             defaults = {"X-Statement": "1", "Content-Type": "text/csv; charset=utf-8"}
-            client.request("POST", "/api/import", body, defaults | headers)
+            client.request("POST", prefix + "/import", body, defaults | headers)
         response = client.getresponse()
         payload = json.load(response)
         assert response.status == status, payload
@@ -150,3 +151,62 @@ def test_local_import_only(tmp_path):
             assert request(address, CSV, status=403, **headers)["error"]
         assert request(address, CSV, status=415, **{"Content-Type": "text/plain"})["error"]
         assert persisted(path) == []
+
+
+def scoped_rows(path):
+    with closing(sqlite3.connect(path)) as db:
+        return db.execute("SELECT account,id,time,merchant,cents FROM scoped_entries "
+                          "ORDER BY account,id").fetchall()
+
+
+def test_account_scope(tmp_path):
+    path = tmp_path / "ledger.db"
+    # A pre-existing four-column ledger must remain independent and readable.
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("CREATE TABLE entries (id TEXT PRIMARY KEY NOT NULL, time TEXT NOT NULL, "
+                   "merchant TEXT NOT NULL, cents INTEGER NOT NULL)")
+        db.execute("INSERT INTO entries VALUES (:id,:time,:merchant,:cents)", EXPECTED[0])
+    single = b"\n".join(CSV.splitlines()[:2])
+    with serve(path) as address:
+        for account in ("daily", "travel"):
+            assert request(address, account=account) == {"account": account, "entries": []}
+            for inserted, skipped in [(1, 0), (0, 1)]:
+                assert request(address, single, account=account) == dict(
+                    account=account, entries=EXPECTED[:1], inserted=inserted, skipped=skipped,
+                    conflicts=[],
+                )
+        report = request(address, single.replace(b"3000", b"3100"), account="travel")
+        assert report["conflicts"] == [dict(line=2, id="A", existing=EXPECTED[0],
+                                           incoming=EXPECTED[0] | {"cents": 3100})]
+        for account in ("unknown", "default", "", "travel/other"):
+            for body in (None, CSV):
+                assert request(address, body, account=account, status=404)["error"]
+        assert request(address, CSV, account="daily", Origin="https://example.org", status=403)["error"]
+        assert request(address) == {"entries": EXPECTED[:1]}
+    assert persisted(path) == EXPECTED[:1]
+    assert scoped_rows(path) == [(a, "A", "2026-12-01 09:30", "星光咖啡", 3000)
+                                 for a in ("daily", "travel")]
+
+
+def test_account_retry(tmp_path):
+    path = tmp_path / "ledger.db"
+
+    def disconnect(entry):
+        raise ConnectionAbortedError
+
+    with serve(path) as address:
+        request(address, CSV.replace(b"3000", b"3100", 1), account="daily")
+    with serve(path, disconnect) as address:
+        with pytest.raises(RemoteDisconnected):
+            request(address, CSV, account="travel")
+    assert len(scoped_rows(path)) == 4
+    with serve(path) as address:
+        for inserted, skipped in [(2, 1), (0, 3)]:
+            assert request(address, CSV, account="travel") == dict(
+                account="travel", entries=EXPECTED, inserted=inserted, skipped=skipped, conflicts=[])
+        assert request(address, account="daily")["entries"][0]["cents"] == 3100
+        assert request(address)["entries"] == []
+    assert scoped_rows(path) == [
+        (a, r["id"], r["time"], r["merchant"], 3100 if (a, r["id"]) == ("daily", "A") else r["cents"])
+        for a in ("daily", "travel") for r in EXPECTED
+    ]
