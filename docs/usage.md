@@ -1,4 +1,4 @@
-# BuildSaga · M3
+# BuildSaga · 0.1.0a4
 
 [中文](#中文) · [English](#english) · [BuildSaga](../README.md)
 
@@ -23,6 +23,12 @@ buildsaga --json -C ./my-project resume
 ```
 
 `-C` 默认为当前目录。加 `--json` 可获得机器可读结果。两者均放在子命令前。只有 `check` 会执行项目测试及其钩子，使用当前用户权限。请先确认项目可信。
+
+### 四项必测都通过，为什么整套还失败
+
+例如，重试、同额、金额冲突和时间变更都通过了，另一项商户检查却失败了。BuildSaga 运行整个套件。摘要会提示「必测清单外有 1 项失败或出错」。JSON 的 `outside_failures` 表示当次有效报告中清单外失败和错误的总数。`null` 表示没有这个统计，可能是旧记录、缺少报告或报告无效。工作区变更后只能用旧数值回查。
+
+日常调试可直接使用项目原有的 pytest。需要保留验收证据时用 `check`。若预计要排查失败，可在**本次运行前**选用 `buildsaga --json -C ./my-project check --show-failures`。这条命令会实际运行测试，消耗一次尝试。上次失败后仍需提供 `--hypothesis`。每次最多向标准错误输出前十个失败或错误的用例名与消息，各取前 240 个字符。标准输出仍是 JSON。附加诊断不会进入 BuildSaga 历史，无法事后调取。**消息可能含私密值，终端或自动化日志可能留存。** 仅在受控环境中开启。默认关闭。
 
 ### 从计划到复盘
 
@@ -85,6 +91,12 @@ buildsaga --json -C ./my-project resume
 ```
 
 Put `-C` and `--json` before the subcommand. The default project is the current directory. Only `check` runs project tests and hooks, with your user permissions. Use it only on trusted projects.
+
+### Why a suite can fail with four passing required tests
+
+Retry, equal amounts, price conflicts and timestamp changes might pass while a separate merchant test fails. BuildSaga runs the full suite. The summary counts failures and errors outside the required list. The JSON field `outside_failures` is that count for a valid report. A value of `null` means the count is unavailable, for example with older records or invalid reports. A stale count is historical only.
+
+Use the project's pytest workflow for everyday debugging. Run `check` when you need verification evidence. For diagnostics, opt in **before the run** with `buildsaga --json -C ./my-project check --show-failures`. This executes the suite and consumes an attempt. A retry after failure still needs `--hypothesis`. The first ten failures or errors go to stderr with up to 240 characters each for the test ID and message. Standard output stays JSON. The extra details stay out of BuildSaga history and cannot be retrieved later. **Diagnostics may contain private values and may persist in terminal or automation logs.** Enable them only in a controlled environment. They are off by default.
 
 ### Plan, execute and review
 
