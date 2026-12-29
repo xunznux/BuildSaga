@@ -1,0 +1,121 @@
+# BuildSaga · 造物志
+
+[中文](#中文) · [English](#english)
+
+> **From an idea to a product. From every project to lasting knowledge.**
+>
+> 从一个想法到一个产品，让每一次创造都成为下一次创造的积累。
+
+## 中文
+
+[产品能力](#产品能力) · [技术流程](#技术流程)
+
+**BuildSaga 是为独立开发者设计的 AI 研发助手。** 我们希望它能帮你把一个模糊的想法做成真正有人用的产品，也能把开发过程中的取舍、失败和发现，变成下一个项目用得上的经验。
+
+目前项目处于构想阶段，尚无可安装的版本。下文介绍我们希望实现的体验。
+
+我喜欢这个名字的原因是，它能够同时容纳我们想做的三件事。
+
+- **Build**：把想法变成真正可以使用的产品。
+- **Saga**：记录整个产品的设计、演进、决策与成长历程。
+- **造物志**：既有创造产品的含义，也有沉淀知识、记录经验的含义。
+
+### 产品能力
+
+你可以带着明确的需求开始，也可以只说说自己的兴趣、能投入的时间，或一件反复困扰你的小事。
+
+> 「每个月对账都要花掉我一整个晚上。能不能做个工具帮我？」
+
+**先弄清楚时间花在了哪里。** BuildSaga 会帮你寻找有相似困扰的人，了解他们现在的做法。假设大家都提到，账单导入一旦中断，重试后就得花几个小时逐笔排查重复记录。这就给了第一版一个明确的目标。如果现有工具已经能解决问题，你也可以就此停下。
+
+**做出能让用户试用的第一版。** 你和 BuildSaga 约定，导入中断后可以放心重试。同一笔交易只记一次，两笔金额相同的真实消费都要保留。BuildSaga 会围绕这个约定设计操作步骤、完成开发、检查结果，并在你授权后上线。
+
+**随时接着做。** 哪怕隔了一个月再回来，你也能查到当初为什么先做账单导入、暂缓月度图表，哪些情况已经试过，还有哪些问题没解决。如果需求变了，你也能看到变化的原因。
+
+**看看用户是否真的省了时间。** 重新导入后账目准确，说明功能符合约定。用户下次对账用了多久、还需不需要逐笔检查，要等他们实际用过才知道。没有反馈时，这个问题会保留为「待验证」。
+
+**把这次经验带到下一次创造。** 每完成一个阶段，BuildSaga 会整理关键取舍和失败经历，写成一篇可独立阅读的中文博客草稿。下次做库存管理时，它还可以提醒你试一试，入库单导入到一半中断了，重试会不会多算一批货？
+
+#### 你想参与多少，由你决定
+
+- **自主模式（Auto）**　你定目标和授权范围，AI 负责推进，遇到需要你判断的事情再停下来。
+- **协作模式（Hybrid）**　你挑选想亲手完成的部分，和 AI 分工，互相检查结果。
+- **学习模式（Learning）**　你选一个想学会的环节，AI 讲解不同做法，陪你练习和复盘。
+
+同一个项目里，你可以随时切换模式，也可以只对某个功能切换。
+
+### 技术流程
+
+下面以账单导入为例，展示一条候选技术流程。工具用于说明各环节如何配合，最终选型仍需通过实际项目验证。
+
+| 研发环节 | 候选工具与方法 | 在账单导入中怎么用 |
+| --- | --- | --- |
+| 发现需求 | 公开信息检索、调研 Skill | 对照用户反馈、替代方案和反例，标明来源与待验证的假设。 |
+| 设计产品 | Markdown 需求文档、Mermaid 流程图 | 画出导入、中断和重试路径，写下哪些交易应当保留。 |
+| 设计方案 | 架构决策记录（ADR）、Git | 比较按交易编号或交易特征识别重复记录的风险，保留取舍和变更历史。 |
+| 规划与执行 | 任务清单、执行脚本、重试上限 | 把导入、重试和结果核对拆成可验收的任务。反复失败时停止重试，保留失败现场。 |
+| 开发与审查 | Codex、Git worktree、独立审查 | 在隔离的工作区实现重试逻辑，分别审查需求覆盖和代码质量。 |
+| 中断与恢复 | `AGENTS.md`、任务记录、`git diff` | 新会话读取协作规则，核对代码改动和上次测试结果，从尚未通过的用例继续。 |
+| 测试与验收 | 单元测试、集成测试、Playwright | 模拟写入一半时中断，再从界面重试，逐笔检查是否重复或遗漏。 |
+| 交付与回访 | Docker Compose、CI/CD、健康检查、用户回访 | 复现运行环境，获授权后部署，核实线上版本，再比较用户使用工具前后的对账耗时。 |
+| 复盘与复用 | 回归测试、Markdown 博客草稿、可复用脚本 | 记录误判原因，提取中断重试的测试步骤，让库存项目按自己的规则验证。 |
+
+[返回中文开头](#中文) · [English](#english)
+
+---
+
+## English
+
+[Product overview](#product-overview) · [Technical workflow](#technical-workflow)
+
+**BuildSaga is an AI assistant for independent developers.** Our goal is to help you turn a rough idea into a product people use and carry what you learn from each decision, setback, and discovery into your next project.
+
+BuildSaga is at the concept stage. There’s no installable release yet. Here’s the experience we want to create.
+
+I like the name because it captures three things we want to do.
+
+- **Build** means turning an idea into a product people can use.
+- **Saga** tells the story of how the product took shape, the decisions behind it, and how it grew.
+- **造物志** (*Zàowùzhì*) brings together the act of making something and keeping a record of what we learned along the way.
+
+### Product overview
+
+You can start with a specific request, tell BuildSaga what interests you and how much time you have, or describe a problem you keep running into.
+
+> “I lose an entire evening every month reconciling my accounts. Could we build something to help?”
+
+**Find out where the time goes.** BuildSaga would help you find people with the same problem and see how they handle it today. Suppose most of that evening goes into checking for duplicate transactions after an interrupted import. That gives the first release a clear focus. If an existing tool already solves the problem, you can stop there.
+
+**Put a first version in people’s hands.** You and BuildSaga agree on what a safe retry means. Each transaction should appear once, and two genuine purchases for the same amount should both appear on the statement. BuildSaga would design the steps, build the feature, check the result, and deploy it with your approval.
+
+**Pick up where you left off.** Come back a month later and you can see why you prioritized imports over monthly charts, what you tried, and what remains unresolved. If a requirement changed, you can trace the reason.
+
+**Check whether people actually save time.** Accurate records after a retry show that the feature works as agreed. How long does reconciliation take now? Do people still check every entry? Those questions stay open until someone uses the product and reports back.
+
+**Bring the lesson to the next project.** At each milestone, BuildSaga would turn key decisions and failed attempts into a standalone blog draft in Chinese. Later, while building an inventory tool, you could revisit the same failure. If a stock import stops halfway through, could retrying count a shipment twice?
+
+#### Choose how involved you want to be
+
+- **Auto** lets you set the goal and limits. The AI handles the work and pauses when a decision needs your judgment.
+- **Hybrid** lets you take on the parts you care about and review the results together with the AI.
+- **Learning** lets you choose a skill to master. The AI explains different approaches, guides your practice, and helps you review what you learned.
+
+You can switch modes at any time, even for a single feature.
+
+### Technical workflow
+
+Here’s one possible workflow for the statement importer. The tools illustrate how the stages could fit together. We’ll evaluate them on a real project before choosing a stack.
+
+| Stage | Candidate tools and methods | Example for the statement importer |
+| --- | --- | --- |
+| Discovery | Public web search, research skills | Compare user reports, existing solutions, and counterexamples. Record sources and assumptions to verify. |
+| Product design | Markdown requirements, Mermaid diagrams | Map the import, interruption, and retry paths. Specify which transactions the importer must keep. |
+| Technical design | Architecture decision records (ADRs), Git | Compare the risks of matching on transaction IDs or transaction details. Keep the rationale and change history. |
+| Planning and execution | Task lists, scripts, retry limits | Give importing, retrying, and reconciling records separate acceptance criteria. Stop repeated failures and save the evidence. |
+| Development and review | Codex, Git worktrees, independent review | Implement retries in an isolated workspace. Review requirement coverage and code quality separately. |
+| Session recovery | `AGENTS.md`, task records, `git diff` | Read project instructions, check changes against the last test run, and resume with the outstanding cases. |
+| Testing and acceptance | Unit and integration tests, Playwright | Interrupt a write halfway through, retry through the UI, and check each record for duplicates or omissions. |
+| Delivery and follow-up | Docker Compose, CI/CD, health checks, user interviews | Reproduce the environment, deploy with approval, verify the live version, and compare reconciliation times before and after adoption. |
+| Retrospective and reuse | Regression tests, Markdown blog drafts, reusable scripts | Explain false matches and extract a retry test that the inventory project can adapt to its own rules. |
+
+[Back to English](#english) · [中文](#中文)
