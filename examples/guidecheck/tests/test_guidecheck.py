@@ -1,3 +1,4 @@
+from pathlib import Path
 import subprocess
 import sys
 
@@ -31,13 +32,10 @@ def check(tmp_path, body, *files):
             "Wheel-Version: 1.0\nGenerator: tests\nRoot-Is-Purelib: true\nTag: py3-none-any\n",
         )
     before = wheel.read_bytes()
-    result = subprocess.run(
-        [sys.executable, "-m", "guidecheck", str(wheel), GUIDE],
-        capture_output=True, text=True, timeout=10,
-    )
+    result = run(wheel)
     assert wheel.read_bytes() == before
     assert not result.stderr, result.stderr
-    return result.returncode, sorted(result.stdout.splitlines())
+    return result.returncode, result.stdout.decode().splitlines()
 
 
 def test_complete(tmp_path):
@@ -79,7 +77,7 @@ def test_relative_aliases_and_archive_boundary(tmp_path):
 def run(wheel, *extra):
     return subprocess.run(
         [sys.executable, "-m", "guidecheck", str(wheel), GUIDE, *extra],
-        capture_output=True, timeout=10,
+        cwd=Path(__file__).resolve().parents[1], capture_output=True, timeout=10,
     )
 
 
