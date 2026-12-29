@@ -1,0 +1,129 @@
+"""Keep the author's product decisions separate from observed engineering results."""
+
+from datetime import date
+import html
+import json
+import re
+
+from . import store
+
+
+MAX_BYTES = 64 * 1024
+DECISIONS = {"explore": "继续调研", "hold": "暂缓", "pilot": "小范围试验"}
+KINDS = {"observation": "观察", "feedback": "反馈", "purchase": "购买行为",
+         "simulation": "模拟", "inference": "推断"}
+FIELDS = {"audience": "使用者", "problem": "场景与困难", "alternative": "现有做法",
+          "assumption": "待验证假设", "goal": "首版目标", "excluded": "暂不做", "metric": "效果观察"}
+_EVIDENCE = {"kind", "source", "date", "scope", "finding"}
+_REQUIREMENT = {"id", "action", "expected", "counterexample"}
+
+
+def _unique(items):
+    if len(dict(items)) != len(items):
+        raise ValueError("简报中有重复字段")
+    return dict(items)
+
+
+def _text(value):
+    if not isinstance(value, str):
+        raise ValueError("请用单行文字填写简报内容")
+    return store.note(value)
+
+
+def _items(data, key, fields):
+    items = data.get(key, [])
+    if not isinstance(items, list):
+        raise ValueError(f"{key} 须为数组")
+    for item in items:
+        if not isinstance(item, dict) or item.keys() != fields:
+            raise ValueError(f"{key} 每项应包含 " + ", ".join(sorted(fields)))
+        yield {k: _text(v) for k, v in item.items()}
+
+
+def read(raw: bytes) -> dict:
+    if len(raw) > MAX_BYTES:
+        raise ValueError("简报超过 64 KiB")
+    try:
+        data = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique)
+    except (json.JSONDecodeError, UnicodeError, RecursionError):
+        raise ValueError("请从标准输入提供一份 UTF-8 JSON 简报") from None
+    if not isinstance(data, dict) or not {"decision", "reason", "next"} <= data.keys():
+        raise ValueError("简报必须包含 decision、reason 和 next")
+    if data.keys() - FIELDS.keys() - {"decision", "reason", "next", "evidence", "requirements"}:
+        raise ValueError("简报含未知字段，请移除额外内容")
+    result = {key: _text(value) for key, value in data.items()
+              if key not in ("evidence", "requirements")}
+    if result["decision"] not in DECISIONS:
+        raise ValueError("decision 只能是 explore、hold 或 pilot")
+    result["evidence"] = list(_items(data, "evidence", _EVIDENCE))
+    for item in result["evidence"]:
+        if item["kind"] not in KINDS:
+            raise ValueError("未知的证据类型")
+        try:
+            if date.fromisoformat(item["date"]).isoformat() != item["date"]:
+                raise ValueError
+        except ValueError:
+            raise ValueError("证据日期须为 YYYY-MM-DD") from None
+    requirements = list(_items(data, "requirements", _REQUIREMENT))
+    ids = {item["id"] for item in requirements}
+    if len(ids) != len(requirements) or any(not re.fullmatch(r"R[1-9][0-9]*", rid) for rid in ids):
+        raise ValueError("要求编号须唯一，格式为 R1、R2 等")
+    if result["decision"] == "pilot":
+        missing = [key for key in FIELDS if key not in result]
+        if not requirements:
+            missing.append("requirements")
+        if missing:
+            raise ValueError("小试简报还缺 " + ", ".join(missing))
+    return dict(result, requirements=requirements)
+
+
+def start(root, idea):
+    idea = _text(idea)
+    initial = dict(decision="explore", reason="已记录原始想法，需求与收益待验证",
+                   next="找出谁在什么场景遇到困难、现有做法和一个能推翻假设的例子",
+                   evidence=[], requirements=[])
+    with store.database(root, write=True, create=True) as db:
+        return store.add_brief(db, idea, initial)
+
+
+def get(db, ref=None, *, latest=False):
+    item = store.brief(db, ref, latest=latest)
+    if not item:
+        raise ValueError("找不到简报，用 idea 记录想法或用 history 查看已有版本")
+    return item
+
+
+def save(root, parent, raw):
+    content = read(raw)
+    with store.database(root, write=True) as db:
+        previous = get(db, parent, latest=True)
+        return store.add_brief(db, previous["idea"], content, previous)
+
+
+def _literal(text):
+    # Treat untrusted titles, links and image syntax as text when saving Markdown.
+    return re.sub(r"([\\`*_{}\[\]()#+.!|~\-])", r"\\\1", html.escape(text, quote=False))
+
+
+def markdown(item):
+    decision = item["decision"]
+    lines = [f"# {_literal(item['idea'])}", "", f"**{item['id']} · {DECISIONS[decision]}**"]
+    if item["parent"]:
+        lines[-1] += f"　上版 {item['parent']}"
+    lines += ["", _literal(item["reason"])]
+    for key, label in FIELDS.items():
+        if key in item:
+            lines += ["", f"**{label}**　{_literal(item[key])}"]
+    lines += ["", "## 依据与局限", ""]
+    for e in item["evidence"]:
+        lines.append(f"- {KINDS[e['kind']]} · {e['date']} · {_literal(e['source'])}"
+                     f"（{_literal(e['scope'])}）　{_literal(e['finding'])}")
+    if not item["evidence"]:
+        lines.append("尚无来源记录。")
+    lines += ["", "来源由撰写者提供，实际用户收益待验证。"]
+    for r in item["requirements"]:
+        lines += ["", f"## {r['id']}　{_literal(r['action'])}", "",
+                  "**预期**　" + _literal(r["expected"]), "",
+                  "**反例**　" + _literal(r["counterexample"])]
+    lines += ["", ("**重启条件**" if decision == "hold" else "**下一步**") + "　" + _literal(item["next"])]
+    return "\n".join(lines)

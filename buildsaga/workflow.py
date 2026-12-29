@@ -165,6 +165,10 @@ def resume(root: Path, *, progress=False) -> dict:
         extra = {}
         if progress:
             extra = {"timeline": store.timeline(db) if plan else [], "verified": 0}
+        if latest := store.brief(db):
+            extra["discovery"] = {k: latest[k] for k in ("id", "idea", "decision", "next")}
+            if not plan:
+                return {**extra, "status": "discovery", "next": latest["next"]}
         if not plan:
             return {**extra, "status": "empty", "next": "确认目标和必测用例，再运行 plan"}
         runs = store.attempts(db, plan["stage"])

@@ -71,7 +71,7 @@ def database(root: Path, *, write=False, create=False):
         if fresh:
             db.executescript("BEGIN IMMEDIATE;\n" + _SCHEMA + "\nCOMMIT;")
         if (db.execute("PRAGMA application_id").fetchone()[0] != 1112752455
-                or db.execute("PRAGMA user_version").fetchone()[0] not in (1, 2, 3)):
+                or db.execute("PRAGMA user_version").fetchone()[0] not in (1, 2, 3, 4)):
             raise ValueError("记录库来源或版本不匹配，已保留原文件")
         with db:
             db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
@@ -144,7 +144,7 @@ def save_handoff(db, stage, state):
     )""", {**state, "stage": stage, "created": now()})
 
 
-def save_lesson(db, stage, binding):
+def _ensure_lessons(db):
     _ensure_handoffs(db)
     if db.execute("PRAGMA user_version").fetchone()[0] == 2:
         db.execute("""CREATE TABLE lessons (
@@ -152,6 +152,10 @@ def save_lesson(db, stage, binding):
             binding TEXT NOT NULL
         )""")
         db.execute("PRAGMA user_version=3")
+
+
+def save_lesson(db, stage, binding):
+    _ensure_lessons(db)
     db.execute("INSERT INTO lessons VALUES (?,?,?)", (stage, now(), json.dumps(binding)))
 
 
@@ -165,9 +169,53 @@ def lesson(db, task):
     return decode(row) if row else None
 
 
+def add_brief(db, idea, content, previous=None):
+    """Append one immutable snapshot, migrating only on the first explicit write."""
+    _ensure_lessons(db)
+    if db.execute("PRAGMA user_version").fetchone()[0] == 3:
+        db.execute("""CREATE TABLE briefs (
+            id INTEGER PRIMARY KEY, origin INTEGER REFERENCES briefs(id),
+            parent INTEGER UNIQUE REFERENCES briefs(id), idea TEXT NOT NULL,
+            content TEXT NOT NULL, created TEXT NOT NULL
+        )""")
+        db.execute("""CREATE TABLE brief_links (
+            stage TEXT PRIMARY KEY REFERENCES plans(stage),
+            brief INTEGER NOT NULL REFERENCES briefs(id), mapping TEXT NOT NULL
+        )""")
+        db.execute("PRAGMA user_version=4")
+    origin = previous["origin"][1:] if previous else None
+    parent = previous["id"][1:] if previous else None
+    cursor = db.execute(
+        "INSERT INTO briefs(origin,parent,idea,content,created) VALUES (?,?,?,?,?)",
+        (origin, parent, idea, json.dumps(content, ensure_ascii=False), now()),
+    )
+    return brief(db, f"i{cursor.lastrowid}")
+
+
+def _brief(row):
+    return dict(json.loads(row["content"]), id=f"i{row['id']}", idea=row["idea"],
+                origin=f"i{row['origin'] or row['id']}", created=row["created"],
+                parent=f"i{row['parent']}" if row["parent"] else None)
+
+
+def brief(db, ref=None, *, latest=False):
+    if db is None or db.execute("PRAGMA user_version").fetchone()[0] < 4:
+        return None
+    if ref is None:
+        row = db.execute("SELECT * FROM briefs ORDER BY id DESC LIMIT 1").fetchone()
+    else:
+        if not re.fullmatch(r"i[1-9][0-9]{0,17}", ref):
+            raise ValueError("请提供简报版本，例如 i1")
+        row = db.execute("SELECT * FROM briefs WHERE id=?", (ref[1:],)).fetchone()
+    if row and latest and db.execute("SELECT 1 FROM briefs WHERE parent=?", (row["id"],)).fetchone():
+        raise ValueError("简报已有更新，先用 history 确认这个想法的最新版本")
+    return _brief(row) if row else None
+
+
 def history(db) -> dict:
     if db is None:
-        return {"plans": [], "runs": [], "reviews": [], "followups": [], "handoffs": [], "lessons": []}
+        return {"plans": [], "runs": [], "reviews": [], "followups": [], "handoffs": [], "lessons": [],
+                "briefs": [], "brief_links": []}
     version = db.execute("PRAGMA user_version").fetchone()[0]
     # Do not export the potentially large map of private worktree filenames.
     return {
@@ -181,6 +229,11 @@ def history(db) -> dict:
         if version >= 2 else [],
         "lessons": [decode(r) for r in db.execute("SELECT * FROM lessons ORDER BY rowid")]
         if version >= 3 else [],
+        "briefs": [_brief(r) for r in db.execute("SELECT * FROM briefs ORDER BY id")]
+        if version >= 4 else [],
+        "brief_links": [dict(stage=r["stage"], id=f"i{r['brief']}", mapping=json.loads(r["mapping"]))
+                        for r in db.execute("SELECT * FROM brief_links ORDER BY rowid")]
+        if version >= 4 else [],
     }
 
 

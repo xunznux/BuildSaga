@@ -6,7 +6,7 @@ from pathlib import Path
 import sqlite3
 import sys
 
-from . import closing, lessons, store, workflow
+from . import closing, discovery, lessons, store, workflow
 from .workspace import find_root
 
 
@@ -21,6 +21,12 @@ def parser():
         ("progress", "对照历次目标、复验决定和当前有效的必测结果"),
     ]:
         commands.add_parser(name, help=help_text)
+    idea = commands.add_parser("idea", help="记录一句脱敏的想法，无需测试或工程计划")
+    idea.add_argument("text", help="谁遇到了什么困难，或你想探索的方向")
+    brief = commands.add_parser("brief", help="查看需求简报，或从标准输入保存新修订")
+    version = brief.add_mutually_exclusive_group()
+    version.add_argument("id", nargs="?", help="简报版本，例如 i1，默认最近一次写入")
+    version.add_argument("--save", metavar="ID", help="基于指定版本追加完整 JSON 简报")
     for name, help_text in [("plan", "建立一个可验证的任务"), ("revise", "修订目标并保留旧版")]:
         cmd = commands.add_parser(name, help=help_text)
         cmd.add_argument("goal", help="可验收的目标")
@@ -67,6 +73,15 @@ def parser():
 
 def dispatch(args):
     root = find_root(args.directory)
+    if args.command == "idea":
+        return discovery.start(root, args.text)
+    if args.command == "brief":
+        if args.save is not None:
+            if sys.stdin.isatty():
+                raise ValueError("请从标准输入提供脱敏简报 JSON")
+            return discovery.save(root, args.save, sys.stdin.buffer.read(discovery.MAX_BYTES + 1))
+        with store.database(root) as db:
+            return discovery.get(db, args.id)
     if args.command == "lesson":
         return lessons.export(root, args.stage, args.case, args.method, args.boundary, args.counterexample)
     if args.command == "adopt":
@@ -107,6 +122,7 @@ def _excerpt(value: str) -> str:
 
 
 _LABELS = {
+    "discovery": "梳理需求中",
     "empty": "未建立任务", "planned": "待验证", "pending": "上次运行未结束",
     "passed": "工程检查通过", "incomplete": "验证不完整", "failed": "检查失败",
     "stale": "证据过期", "blocked": "需要处理阻塞",
@@ -115,6 +131,10 @@ _LABELS = {
 
 def summary(data, *, show_review=False):
     lines = [f"{data.get('stage', '')}  {_LABELS[data['status']]}  {data.get('goal', '')}".strip()]
+    if item := data.get("discovery"):
+        lines.append(f"最近简报 {item['id']} · {discovery.DECISIONS[item['decision']]}　{item['idea']}")
+        if data["status"] != "discovery":
+            lines.append(f"  简报独立保存，查看用 brief {item['id']}")
     if data.get("timeline"):
         lines.append(f"当前必测项通过  {data['verified']}/{len(data['required'])}（仅工程检查）")
         for item in data["timeline"]:
@@ -190,6 +210,8 @@ def main(argv=None):
         return 2
     if args.json or args.command in ("history", "lesson"):
         print(json.dumps(data, ensure_ascii=False, indent=None if args.json else 2))
+    elif args.command in ("idea", "brief"):
+        print(discovery.markdown(data))
     else:
         print(summary(data, show_review=args.command == "review"))
     if args.command == "review" and args.finish:
