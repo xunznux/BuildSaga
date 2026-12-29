@@ -2,11 +2,9 @@
 
 from . import store
 from .review import check_review, review_dir
-from .workspace import local_dir
 
 
-def inspect_review(root, db, stage, run_id, *, create=False):
-    local = local_dir(root)
+def inspect_review(local, db, stage, run_id, *, create=False):
     if create:
         review_dir(local, stage, create=True)
     report = check_review(local, stage, evidence=run_id or "")

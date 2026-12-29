@@ -97,3 +97,25 @@ def test_retry_budget_counts_failures_across_revisions(project, monkeypatch):
     assert workflow.check(project, hypothesis="检查输入", reopen="样本已经补齐")["status"] == "passed"
     with store.database(project) as db:
         assert store.history(db)["runs"][-1]["result"]["reopen"] == "样本已经补齐"
+
+
+def test_resume_validates_private_store_once_per_request(project, monkeypatch):
+    from buildsaga import workspace
+
+    calls = []
+    original = workspace._git
+
+    def counted(root, *args, **kwargs):
+        if args[0] == "check-ignore":
+            calls.append(args)
+        return original(root, *args, **kwargs)
+
+    monkeypatch.setattr(workspace, "_git", counted)
+    assert workflow.resume(project)["status"] == "planned"
+    assert len(calls) == 1
+    # No cached decision across requests, even if HEAD and the index are unchanged.
+    local = project / ".buildsaga/local"
+    (local / "reviews").mkdir()
+    (local / "reviews/.gitignore").write_text("!article.md\n")
+    with pytest.raises(ValueError, match="额外的 Git 规则"):
+        workflow.resume(project)

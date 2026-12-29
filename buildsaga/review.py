@@ -23,7 +23,8 @@ _PLACEHOLDER = re.compile(r"(?i)^(todo|tbd|fixme|待补充?|占位[图符]?|暂�
 
 def review_dir(local: Path, stage: str, *, create: bool = False) -> Path:
     """Use the worktree's verified local directory, creating only missing folders."""
-    if not re.fullmatch(r"[\w-]+", stage) or local.is_symlink() or not local.is_dir():
+    if (not re.fullmatch(r"[\w-]+", stage) or local.parent.is_symlink()
+            or local.is_symlink() or not local.is_dir()):
         raise ValueError("无效的阶段标识或本地目录")
     path = local
     for part in ("reviews", stage):

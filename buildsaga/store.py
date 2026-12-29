@@ -55,11 +55,18 @@ def note(value: str) -> str:
 @contextmanager
 def database(root: Path, *, write=False, create=False):
     """Commit atomically. Read-only commands never initialize the project."""
+    with open_project(root, write=write, create=create) as (db, _):
+        yield db
+
+
+@contextmanager
+def open_project(root: Path, *, write=False, create=False):
+    """Keep the verified directory and its connection together for one transaction."""
     local = local_dir(root, create=create)
     if local is None or (not create and not (local / "state.sqlite").exists()):
         if write:
             raise ValueError("尚无计划，请先运行 plan")
-        yield None
+        yield None, None
         return
     path = local / "state.sqlite"
     fresh = not path.exists()
@@ -75,7 +82,7 @@ def database(root: Path, *, write=False, create=False):
             raise ValueError("记录库来源或版本不匹配，已保留原文件")
         with db:
             db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
-            yield db
+            yield db, local
 
 
 def decode(row):
