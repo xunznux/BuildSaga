@@ -12,7 +12,7 @@
 
 **BuildSaga 是为独立开发者设计的 AI 研发助手。** 我们希望它能帮你把一个模糊的想法做成真正有人用的产品，也能把开发过程中的取舍、失败和发现，变成下一个项目用得上的经验。
 
-**0.1.0a6 本地预览版**可以[从一句想法整理首版需求](docs/discovery.md#中文)，支持[项目接手、分工与进度核对](docs/usage.md#中文)，还可[把检查方法带到另一个项目](docs/transfer.md#中文)。摄影交付、账单和库存案例已在本地以合成数据验证。下文的远期体验仍是设计目标，真实用户收益有待检验。
+**0.1.0a7 本地预览版**可以[从一句想法整理首版需求](docs/discovery.md#中文)，支持[项目接手、分工与进度核对](docs/usage.md#中文)，还可[把检查方法带到另一个项目](docs/transfer.md#中文)。需求改版后，接手时就能看到哪些要求只关联了旧用例，以及要用什么反例复查。摄影交付、分账户导入账单和库存案例已在本地以合成数据验证。下文的远期体验仍是设计目标，真实用户收益有待检验。
 
 我喜欢这个名字的原因是，它能够同时容纳我们想做的三件事。
 
@@ -97,7 +97,7 @@ uv run --locked --extra test python examples/handoff.py
 
 **BuildSaga is an AI assistant for independent developers.** Our goal is to help you turn a rough idea into a product people use and carry what you learn from each decision, setback, and discovery into your next project.
 
-The **0.1.0a6 local preview** supports [turning an idea into a product brief](docs/discovery.md#english), [handoff and progress tracking](docs/usage.md#english), and [testing a lesson in another project](docs/transfer.md#english). We verified the photo delivery, statement and inventory examples locally with synthetic data. The longer-term experience below remains a proposal. User outcomes are still open questions.
+The **0.1.0a7 local preview** supports [turning an idea into a product brief](docs/discovery.md#english), [handoff and progress tracking](docs/usage.md#english), and [testing a lesson in another project](docs/transfer.md#english). After a brief changes, handoff highlights requirements mapped only to old test IDs and shows the counterexamples to try. We verified photo delivery, statement imports across accounts and inventory locally with synthetic data. The longer-term experience below remains a proposal. User outcomes are still open questions.
 
 I like the name because it captures three things we want to do.
 
