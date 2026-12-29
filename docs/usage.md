@@ -1,8 +1,10 @@
-# BuildSaga · 0.1.0a4
+# BuildSaga · 0.1.0a5
 
 [中文](#中文) · [English](#english) · [BuildSaga](../README.md)
 
 ## 中文
+
+只有一个想法时，先看[从想法到一页需求](discovery.md#中文)。首次写入想法将本地库升级到 v4，旧版无法读取。
 
 ### 接手一个项目
 
@@ -48,6 +50,7 @@ buildsaga handoff auto --handback "编辑者已交还，页面修改已核对"
 
 | 状态 | 如何处理 |
 | --- | --- |
+| `discovery` | 用 [简报](discovery.md#中文) 找回理由、依据与下一步。只记录想法时不需要测试。 |
 | `empty` / `planned` | 建立目标和必测清单，或执行首次检查。每个工作树同时处理一项任务。 |
 | `incomplete` / `failed` | 按 `cases` 查漏跑、跳过或失败。修正后用 `check --hypothesis "说明为什么这次应有不同结果"`。 |
 | `blocked` / `pending` | 缺环境先补环境。若有开始记录却无结束记录，先核对进程和副作用。确认已停止后用 `resolve <run_id> --note "现场核对结果"`，再决定是否重跑。 |
@@ -71,6 +74,8 @@ buildsaga handoff auto --handback "编辑者已交还，页面修改已核对"
 每次接手会重新核对 Git 基线、分支、索引、工作区、未忽略的新文件、显式必测文件和 Python、pytest 版本。任何变化都保守地要求重验。其他忽略文件、外部链接的目标、远程服务、其他已安装依赖和环境变量的变化无法可靠检测，请主动重验。
 
 ## English
+
+Have an idea but no tests yet? Start with [the product brief](discovery.md#english). The first idea write upgrades the local store to v4. Older clients cannot read it.
 
 ### Pick up a project
 
@@ -116,6 +121,7 @@ Before sign-off, use `revisit` to record a result or a reason to defer each prev
 
 | Status | Action |
 | --- | --- |
+| `discovery` | Read the [brief](discovery.md#english) for evidence and next steps. Ideas need no tests. |
 | `empty` / `planned` | Define a goal and required tests or run the first check. Each worktree has one active task. |
 | `incomplete` / `failed` | Inspect `cases` for missing, skipped or failing tests. After a fix, run `check --hypothesis "What changed and why it should work"`. |
 | `blocked` / `pending` | Restore missing prerequisites. If a start has no matching result, inspect the process and side effects. Once it has stopped, use `resolve <run_id> --note "Observed state"` before deciding whether to rerun. |
