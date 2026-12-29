@@ -328,3 +328,14 @@ def later_briefs(db, start, end):
     """, (start["origin"][1:], start["id"][1:], end, end))
     for row in rows:
         yield _brief(row)
+
+
+def previous_baseline(db, task, linked):
+    """Last different product baseline in this task, even after engineering-only revisions."""
+    row = db.execute("""
+        SELECT b.*, l.mapping
+        FROM brief_links l JOIN plans p USING(stage) JOIN briefs b ON b.id=l.brief
+        WHERE p.task=? AND l.brief<>? ORDER BY p.revision DESC LIMIT 1
+    """, (task, linked["id"][1:])).fetchone()
+    if row:
+        return dict(_brief(row), mapping=json.loads(row["mapping"]))

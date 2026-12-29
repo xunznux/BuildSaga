@@ -5,11 +5,13 @@ import subprocess
 
 import pytest
 
-from buildsaga import discovery, store
-from buildsaga.__main__ import main
+from buildsaga import discovery, store, workflow
+from buildsaga.__main__ import main, summary
 
 
 SAMPLE = Path(__file__).resolve().parents[1] / "examples/photo-brief.json"
+CASE = "test_photo.py::test_pair"
+EXTRA = "test_photo.py::test_destination"
 
 
 @pytest.fixture
@@ -85,3 +87,28 @@ def test_corrected_evidence_with_same_source(repo):
         _, a, b = discovery.compare(db, "i2")["decisions"]
         assert a["added"] == [second, first] and not a["omitted"]
         assert b["omitted"] == [first] and not b["added"]
+
+
+def test_plan_before_and_after(repo):
+    discovery.start(repo, "两份输出")
+    original = save(repo, "i1")
+    pairs = [f"R1={CASE}", f"R2={CASE}"]
+    plan = workflow.make_plan(repo, None, None, None, brief_id="i2", pairs=pairs)
+    with store.database(repo, write=True) as db:
+        run = store.begin(db, plan["stage"], store.current(db)["baseline"])
+        store.finish(db, run, dict(passed=True, exit_code=0, cases={CASE: "passed"}))
+    save(repo, "i2", decision="hold")
+    req = original["requirements"]
+    save(repo, "i3", requirements=[req[0], req[1] | dict(expected="分目的地"), req[1] | dict(id="R3")])
+    discovery.start(repo, "另一个方向")
+    status = workflow.resume(repo, progress=True)
+    assert status["brief"]["checks"] == {"R1": "passed", "R2": "passed"}
+    assert "changes i2 i4" in summary(status) and "新增 R3" in summary(status)
+    assert "修改 R2" in summary(status) and status["verified"] == 1
+    workflow.make_plan(repo, None, None, None, reason="补一份", brief_id="i4", pairs=pairs + [f"R3={EXTRA}"])
+    revised = workflow.resume(repo, progress=True)
+    assert revised["verified"] == 0 and revised["brief"]["checks"]["R3"] == "unverified"
+    assert "changes i2 i4" in summary(revised)
+    assert "R2" in revised["brief"]["comparison"]["reused"]
+    workflow.make_plan(repo, "工程变动", [CASE, EXTRA], "direct", reason="保留基线")
+    assert "changes i2 i4" in summary(workflow.resume(repo, progress=True))

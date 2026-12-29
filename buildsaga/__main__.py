@@ -148,6 +148,13 @@ def summary(data, *, show_review=False):
         if newer := linked.get("latest"):
             lines.append(f"  同一想法 {newer['id']} · {discovery.DECISIONS[newer['decision']]}　{newer['reason']}")
             lines.append("  本计划仍按原基线核验。新简报建议　" + newer["next"])
+        if comp := linked.get("comparison"):
+            labels = (("added", "新增"), ("modified", "修改"), ("omitted", "未列出"))
+            changes = [label + " " + "、".join(comp[key]) for key, label in labels if comp[key]]
+            detail = "，".join(changes) or "列出的要求相同"
+            lines.append(f"  简报对照  changes {comp['from']} {comp['to']}　{detail}")
+            if comp["reused"]:
+                lines.append("  " + "、".join(comp["reused"]) + " 仅沿用旧用例标识，需核对断言能否识别新反例")
         for rid, state in linked["checks"].items():
             lines.append(f"  {rid}  {state}  " + "、".join(linked["mapping"][rid]))
         lines.append("用户效果待验证  " + linked["metric"])

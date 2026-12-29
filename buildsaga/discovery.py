@@ -264,3 +264,23 @@ def changes_markdown(report):
         lines += ["两版列出的要求相同。", ""]
     lines.append("仅对照简报。核对改动与测试请看 progress，旧结果不能证明新要求。")
     return "\n".join(lines)
+
+
+def comparison(db, task, linked):
+    """Prioritize an outstanding decision. Never carry test verdicts onto a new brief."""
+    if linked["superseded"]:
+        before, after = linked, linked["latest"]
+    else:
+        before, after = store.previous_baseline(db, task, linked), linked
+        if not before:
+            return None
+    diffs = requirement_changes(before, after)
+    old_nodes = {node for nodes in before["mapping"].values() for node in nodes}
+    reused = [rid for rid, diff in diffs.items()
+              if diff["after"] and "mapping" in after and set(after["mapping"][rid]) <= old_nodes]
+    return {
+        "from": before["id"], "to": after["id"], "reused": reused,
+        "added": [rid for rid, diff in diffs.items() if not diff["before"]],
+        "omitted": [rid for rid, diff in diffs.items() if not diff["after"]],
+        "modified": [rid for rid, diff in diffs.items() if diff["before"] and diff["after"]],
+    }
