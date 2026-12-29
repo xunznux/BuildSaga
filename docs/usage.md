@@ -1,4 +1,4 @@
-# BuildSaga · M1
+# BuildSaga · M2
 
 [中文](#中文) · [English](#english) · [BuildSaga](../README.md)
 
@@ -23,6 +23,20 @@ buildsaga --json -C ./my-project resume
 ```
 
 `-C` 默认为当前目录。加 `--json` 可获得机器可读结果。两者均放在子命令前。只有 `check` 会执行项目测试及其钩子，使用当前用户权限。请先确认项目可信。
+
+### 从计划到复盘
+
+在有效任务上运行 `buildsaga progress` 对照历次目标、修订原因、历史收尾、改进复验和当前有效的必测项。工程通过数只统计本次约定的条件。过期结果显示为历史线索。用 `history` 查每次运行。使用 Skill 时可从一个问题开始，[交付指南](../skills/buildsaga/references/delivery.md)说明如何识别假设、选取失败样本和组织交付。
+
+```sh
+buildsaga handoff hybrid --reserve "导入页面" --until "用户确认交回页面" --next "检查解析器"
+buildsaga handoff learning --learn "预测同额的两笔交易是否都留下"
+buildsaga handoff auto --handback "编辑者已交还，页面修改已核对"
+```
+
+以上是分工示例，按真实约定执行。默认 auto。切换模式和修订需求保留人工范围，实际交还后再记依据。整套核验缺环境或授权时用当前模式加 `--block "原因" --next "独立任务"`，恢复后加 `--unblock "依据"`。阻塞期间不能 check，阻塞或人工范围未解除时不能收尾。CLI 保存约定，不锁文件，不授予权限。首次写入交接会将本地记录库升级到 v2，旧版 0.1.0a1 无法读取，请先备份。只读命令兼容旧库。
+
+收尾前对上一轮每项改进用 `revisit` 给出结果或延期原因。延期事项在下个任务重新出现。工程结果、原始要求、用户效果分别判断。可[运行独立账单实验](../examples/statement/README.md#中文)核对示例交付。
 
 ### 如何判断下一步
 
@@ -69,6 +83,20 @@ buildsaga --json -C ./my-project resume
 ```
 
 Put `-C` and `--json` before the subcommand. The default project is the current directory. Only `check` runs project tests and hooks, with your user permissions. Use it only on trusted projects.
+
+### Plan, execute and review
+
+For an active task, use `buildsaga progress` to compare goals, revision reasons, historical sign-offs, follow-up decisions and current required checks. Stale passes count only as historical evidence. Use `history` for individual attempts. The [skill delivery guide](../skills/buildsaga/references/delivery.md) covers scoping a problem, identifying assumptions and testing counterexamples.
+
+```sh
+buildsaga handoff hybrid --reserve "Import page" --until "Editor returns the page" --next "Check parser"
+buildsaga handoff learning --learn "Predict what happens to two identical amounts"
+buildsaga handoff auto --handback "Editor returned the page and edits were verified"
+```
+
+Adapt this example to the actual agreement. The default mode is auto. Reservations survive mode switches and revisions. Record a handback only when it happens. With the current mode, add `--block "Reason" --next "Independent work"` for a missing prerequisite or permission blocking verification. Use `--unblock "Evidence"` when resolved. A blocker prevents check. A blocker or outstanding reservation prevents sign-off. The CLI records agreements without locking files or granting permissions. The first handoff upgrades the local database to v2. Back it up first as 0.1.0a1 cannot read v2. Read-only commands still support v1.
+
+Before sign-off, use `revisit` to record a result or a reason to defer each previous improvement. Deferred items return in the next task. Report engineering checks, requirement coverage and user outcomes separately. [Run the standalone ledger](../examples/statement/README.md#english) to explore a sample delivery.
 
 ### Choose the next step
 

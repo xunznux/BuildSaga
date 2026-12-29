@@ -6,7 +6,7 @@
 
 **把一个想法交给 AI，几天后回来，只说一句「继续」。** 在已启用 BuildSaga 的项目中，你应该能看到它已经做成了什么、怎么证实的、接下来会做什么。等到第二个项目，你还应该能指出，上一次的哪个教训帮你避免了哪一次错误。
 
-这是首版希望通过实际项目验证的体验。**M1 本地预览版**已经可以[试用接手与核验流程](usage.md#中文)。下文的对话和完整账单工具仍是设计示例。
+**M2 本地预览版**可以[试用接手、分工和进度核对](usage.md#中文)，也可以运行[账单导入实验](../examples/statement/README.md#中文)。下文的对话是设计示例。账单验证使用合成数据，尚未证明真实用户受益或经验能跨项目复用。
 
 ### 谁会先用它
 
@@ -122,7 +122,7 @@
 
 **Give AI an idea, come back a few days later, and say “continue.”** With BuildSaga enabled in the project, you should be able to see what works, how it was checked, and what happens next. On the next project, you should be able to point to a specific mistake you avoided because of something you learned on the last one.
 
-This is a **product proposal**. You can [try project handoff and verification](usage.md#english) in the M1 local preview. The conversations and full statement importer below illustrate the intended experience.
+In the **M2 local preview**, you can [try handoff and progress tracking](usage.md#english) and [run the statement importer](../examples/statement/README.md#english). The conversations below illustrate the design. The experiment uses synthetic data. User outcomes and cross-project reuse are still open questions.
 
 ### Who it’s for
 
