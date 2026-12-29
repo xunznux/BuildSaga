@@ -146,20 +146,26 @@ def test_reused_counterexample_at_handoff(repo):
     tests = repo / "test_photo.py"
     tests.write_text("def test_pair(): assert len({'A', 'B'}) == 2\n")
     workflow.handoff(repo, "hybrid", reserve="style.css", until="人工交还")
+    review = changed | {"from": "i2", "to": "i3"}
     checked = workflow.check(repo)
     for state in (checked, workflow.resume(repo), workflow.resume(repo, progress=True)):
         assert state["status"] == "passed"
-        assert state["brief"]["recheck"] == [changed]
+        assert state["brief"]["recheck"] == [review]
         assert "人工交还" in state["next"]
         assert "changes i2 i3" in summary(state)
         for key in ("action", "expected", "counterexample"):
             assert changed[key] in summary(state)
+    save(repo, "i3", requirements=[changed, first["requirements"][1]], reason="仅更新说明")
+    assert "人工交还" in workflow.resume(repo)["next"]
+    workflow.make_plan(repo, None, None, None, reason="确认说明", brief_id="i4", pairs=pairs)
+    assert workflow.resume(repo)["brief"]["recheck"] == [review]
+    assert workflow.check(repo)["brief"]["recheck"] == [review]
     # New content under the same node ID still needs a reader to judge it.
     tests.write_text("def test_pair(): assert len({('D', 'A'), ('T', 'A')}) == 2\n")
     stale = workflow.resume(repo)
-    assert stale["status"] == "stale" and stale["brief"]["recheck"] == [changed]
+    assert stale["status"] == "stale" and stale["brief"]["recheck"] == [review]
     workflow.make_plan(repo, None, None, None, reason="单独核对新规则",
-                       brief_id="i3", pairs=pairs + [f"R1={EXTRA}"])
+                       brief_id="i4", pairs=pairs + [f"R1={EXTRA}"])
     renewed = workflow.resume(repo)
     assert "recheck" not in renewed["brief"]
     assert renewed["brief"]["checks"]["R1"] == "unverified"

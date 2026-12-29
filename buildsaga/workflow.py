@@ -193,15 +193,7 @@ def resume(root: Path, *, progress=False) -> dict:
             extra["brief"] = discovery.trace(linked, status, result.get("cases", {}))
             if progress and linked["superseded"]:
                 extra["brief"]["proposal"] = discovery.comparison(linked, linked["latest"])
-            if previous := store.previous_baseline(db, plan["task"], linked):
-                comparison = discovery.comparison(previous, linked)
-                reused = set(comparison["reused"])
-                if progress or reused:
-                    extra["brief"]["comparison"] = comparison
-                if reused:
-                    extra["brief"]["recheck"] = [
-                        row for row in linked["requirements"] if row["id"] in reused
-                    ]
+            extra["brief"].update(discovery.adopted_changes(db, plan["task"], linked, progress=progress))
         run_id = run["run_id"] if run else None
         review = closing.inspect_review(root, db, plan["stage"], run_id)
         followups = closing.pending(db)
@@ -226,7 +218,7 @@ def resume(root: Path, *, progress=False) -> dict:
             newer = linked["latest"]
             decision = discovery.DECISIONS[newer["decision"]]
             notice = f"同一想法的简报 {newer['id']} 已选择{decision}，先核对新决定和原计划范围"
-            action = notice + "。" + action if handover["block"] or retry["paused"] else notice
+            action = notice + "。" + action if handover["block"] or handover["reserve"] or retry["paused"] else notice
         if progress and status in ("passed", "failed", "incomplete"):
             extra["verified"] = sum(result["cases"].get(key) == "passed" for key in plan["required"])
         return {

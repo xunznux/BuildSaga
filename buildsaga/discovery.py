@@ -284,8 +284,36 @@ def comparison(before, after):
         "omitted": [rid for rid, diff in diffs.items() if not diff["after"]],
         "modified": [rid for rid, diff in diffs.items() if diff["before"] and diff["after"]],
     }
-    if "mapping" in after:
-        old_nodes = set(before["required"])
-        result["reused"] = [rid for rid, diff in diffs.items()
-                            if diff["after"] and set(after["mapping"][rid]) <= old_nodes]
     return result
+
+
+def adopted_changes(db, task, linked, *, progress):
+    """Look back to the last change per requirement, even across wording-only revisions."""
+    versions = store.adoptions(db, task)
+    newer, old_nodes = next(versions)
+    pending = set(linked["mapping"])
+    review = {}
+    latest = None
+    for older, prior in versions:
+        delta = comparison(older, newer)
+        if latest is None:
+            latest = delta
+            latest["reused"] = []
+        for rid in delta["added"] + delta["modified"]:
+            if rid not in pending:
+                continue
+            pending.remove(rid)
+            if set(linked["mapping"][rid]) <= old_nodes:
+                review[rid] = {"from": older["id"], "to": newer["id"]}
+                if latest is delta:
+                    latest["reused"].append(rid)
+        if not pending:
+            break
+        newer, old_nodes = older, prior
+    info = {}
+    if latest and (progress or latest["reused"]):
+        info["comparison"] = latest
+    if review:
+        info["recheck"] = [row | review[row["id"]] for row in linked["requirements"]
+                           if row["id"] in review]
+    return info
