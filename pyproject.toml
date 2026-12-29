@@ -14,7 +14,12 @@ license = "MIT"
 test = ["pytest>=8.4,<9"]
 
 [tool.setuptools]
-packages = ["buildsaga"]
+packages = ["buildsaga", "buildsaga.skills.buildsaga"]
+package-dir = {"buildsaga.skills.buildsaga" = "skills/buildsaga"}
+include-package-data = false
+
+[tool.setuptools.package-data]
+"buildsaga.skills.buildsaga" = ["SKILL.md", "agents/openai.yaml", "references/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -15,6 +15,7 @@ def parser():
     cli.add_argument("-C", "--directory", type=Path, default=Path.cwd(), help="目标仓库或子目录")
     cli.add_argument("--json", action="store_true", help="以 JSON 返回结果")
     commands = cli.add_subparsers(dest="command", required=True)
+    commands.add_parser("skill", help="显示当前 BuildSaga 的 SKILL.md 绝对路径，无需 Git 仓库")
     for name, help_text in [
         ("inspect", "只读检查当前项目"), ("resume", "核对现状并给出下一步，不执行项目代码"),
         ("history", "列出历次需求、分工交接、运行和复盘"),
@@ -79,7 +80,21 @@ def parser():
     return cli
 
 
+def _skill_path() -> Path:
+    """Resolve the bundled skill relative to this CLI, including editable installs."""
+    package = Path(__file__).resolve().parent
+    entry = Path("skills/buildsaga/SKILL.md")
+    if (package / entry).is_file():
+        return package / entry
+    source = package.parent
+    if (source / "pyproject.toml").is_file() and (source / entry).is_file():
+        return source / entry
+    raise ValueError("未找到随附的 SKILL.md，请检查 BuildSaga 安装包或源码是否完整")
+
+
 def dispatch(args):
+    if args.command == "skill":
+        return {"path": str(_skill_path())}
     root = find_root(args.directory)
     if args.command == "idea":
         return discovery.start(root, args.text)
@@ -249,6 +264,8 @@ def main(argv=None):
         return 2
     if args.json or args.command in ("history", "lesson"):
         print(json.dumps(data, ensure_ascii=False, indent=None if args.json else 2))
+    elif args.command == "skill":
+        print(data["path"])
     elif args.command == "changes":
         print(discovery.changes_markdown(data))
     elif args.command in ("idea", "brief"):
