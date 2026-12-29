@@ -35,7 +35,7 @@ uv run --locked --extra test python examples/handoff.py
 
 账单演示会在临时仓库里重试一张账单。第二条检查被跳过时，pytest 返回 0，BuildSaga 仍会指出缺口。再模拟一次人工编辑，换进程接手、补齐样本、复现漏账、修复后重验。演示结束会自动清理临时仓库。
 
-想试交付成果，可以用 Python 3.11 以上版本执行 `python examples/statement/server.py`，打开[本地账本](http://127.0.0.1:8765/)，连续两次导入示例，确认三笔合计 118.20 元。仅使用合成数据。
+想试交付成果，可以用 Python 3.11 以上版本执行 `python examples/statement/server.py`，打开[本地账本](http://127.0.0.1:8765/)，在「日常」和「旅行」[各导入两次示例账单](examples/statement/README.md#中文)。每个账户应各有三笔，合计各 118.20 元。仅使用合成数据。
 
 运行 `uv run --locked --extra test python examples/transfer.py`。同一张入库单上有两行茶叶，前一次只记入 5 件货物，改正后记全 10 件。[查看迁移实验](docs/transfer.md#中文)
 
@@ -120,7 +120,7 @@ The photo demo loads a [prepared brief](examples/photo-brief.json) and finds a m
 
 The ledger demo retries a statement import in a temporary repository. When a required test skips, pytest exits with 0 and BuildSaga flags the gap. A fresh process then detects a manual edit. Restoring the sample exposes a missing payment. The demo fixes the bug, reruns the checks, and cleans up the temporary repository.
 
-To try the delivered example, run `python examples/statement/server.py` with Python 3.11 or later. Open the [local ledger](http://127.0.0.1:8765/) and import the sample twice. Expect three entries totaling ¥118.20. Use synthetic data only.
+To try the delivered example, run `python examples/statement/server.py` with Python 3.11 or later. Open the [local ledger](http://127.0.0.1:8765/) and [import the sample twice](examples/statement/README.md#english) in both Daily and Travel. Expect three entries totaling ¥118.20 in each account. Use synthetic data only.
 
 Run `uv run --locked --extra test python examples/transfer.py`. A receipt with two tea lines exposes a missing entry. The corrected version records all 10 units instead of 5. [Explore the transfer experiment](docs/transfer.md#english)
 
