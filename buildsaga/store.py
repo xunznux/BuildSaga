@@ -1,0 +1,165 @@
+"""One local task at a time. Preserve every revision and test attempt."""
+
+from contextlib import closing, contextmanager
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+import re
+import sqlite3
+from uuid import uuid4
+
+from .evidence import validate_nodeid
+from .workspace import local_dir
+
+_SCHEMA = """
+CREATE TABLE plans (
+    stage TEXT PRIMARY KEY, task INTEGER NOT NULL, revision INTEGER NOT NULL,
+    goal TEXT NOT NULL, source TEXT NOT NULL, reason TEXT NOT NULL,
+    required TEXT NOT NULL, baseline TEXT NOT NULL, created TEXT NOT NULL,
+    UNIQUE(task, revision)
+);
+CREATE TABLE runs (
+    run_id TEXT PRIMARY KEY, stage TEXT NOT NULL REFERENCES plans(stage),
+    started TEXT NOT NULL, snapshot TEXT NOT NULL, hypothesis TEXT NOT NULL,
+    ended TEXT, result TEXT
+);
+CREATE UNIQUE INDEX one_active_run ON runs((1)) WHERE ended IS NULL;
+CREATE TABLE reviews (
+    stage TEXT PRIMARY KEY REFERENCES plans(stage),
+    run_id TEXT NOT NULL REFERENCES runs(run_id), digest TEXT NOT NULL,
+    follow_up TEXT NOT NULL, finished TEXT NOT NULL
+);
+CREATE TABLE followups (
+    stage TEXT NOT NULL REFERENCES reviews(stage),
+    checked TEXT NOT NULL, outcome TEXT NOT NULL, evidence TEXT NOT NULL
+);
+PRAGMA application_id = 1112752455;
+PRAGMA user_version = 1;
+"""
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def note(value: str) -> str:
+    value = value.strip()
+    if not value or len(value) > 2000 or not value.isprintable():
+        raise ValueError("请提供简短的单行说明")
+    if re.search(r"BUILDSAGA_(PRIVATE|SECRET)|/Users/|/home/|[A-Z]:[\\/]Users[\\/]|"
+                 r"BEGIN .*PRIVATE KEY|(?:sk-|ghp_|github_pat_)[\w-]{16,}", value, re.I):
+        raise ValueError("输入疑含私有路径或凭据，请先脱敏")
+    return value
+
+
+@contextmanager
+def database(root: Path, *, write=False, create=False):
+    """Commit atomically. Read-only commands never initialize the project."""
+    local = local_dir(root, create=create)
+    if local is None or (not create and not (local / "state.sqlite").exists()):
+        if write:
+            raise ValueError("尚无计划，请先运行 plan")
+        yield None
+        return
+    path = local / "state.sqlite"
+    fresh = not path.exists()
+    mode = "rwc" if create else ("rw" if write else "ro")
+    with closing(sqlite3.connect(f"{path.as_uri()}?mode={mode}", uri=True)) as db:
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA trusted_schema=OFF")
+        db.execute("PRAGMA foreign_keys=ON")
+        if fresh:
+            db.executescript("BEGIN IMMEDIATE;\n" + _SCHEMA + "\nCOMMIT;")
+        if (db.execute("PRAGMA application_id").fetchone()[0] != 1112752455
+                or db.execute("PRAGMA user_version").fetchone()[0] != 1):
+            raise ValueError("记录库来源或版本不匹配，已保留原文件")
+        with db:
+            db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+            yield db
+
+
+def _decode(row):
+    data = dict(row)
+    for key in ("required", "baseline", "snapshot", "result"):
+        if data.get(key) is not None:
+            data[key] = json.loads(data[key])
+    return data
+
+
+def current(db) -> dict | None:
+    row = db.execute("SELECT * FROM plans ORDER BY rowid DESC LIMIT 1").fetchone()
+    return _decode(row) if row else None
+
+
+def attempts(db, stage: str) -> list[dict]:
+    return [_decode(r) for r in db.execute(
+        "SELECT * FROM runs WHERE stage=? ORDER BY rowid", (stage,)
+    )]
+
+
+def history(db) -> dict:
+    if db is None:
+        return {"plans": [], "runs": [], "reviews": [], "followups": []}
+    # Do not export the potentially large map of private worktree filenames.
+    return {
+        "plans": [_decode(r) for r in db.execute(
+            "SELECT stage,goal,source,required,reason,created FROM plans ORDER BY rowid")],
+        "runs": [_decode(r) for r in db.execute(
+            "SELECT run_id,stage,started,ended,hypothesis,result FROM runs ORDER BY rowid")],
+        "reviews": [dict(r) for r in db.execute("SELECT * FROM reviews ORDER BY rowid")],
+        "followups": [dict(r) for r in db.execute("SELECT * FROM followups ORDER BY rowid")],
+    }
+
+
+def ensure_idle(db):
+    if db.execute("SELECT 1 FROM runs WHERE ended IS NULL").fetchone():
+        raise ValueError("上次检查尚未结束，请先 resume 核实现场")
+
+
+def plan(db, goal: str, required: list[str], baseline: dict, *, source: str,
+         reason: str | None = None) -> str:
+    ensure_idle(db)
+    goal, source = note(goal), note(source)
+    if not required or len(required) != len(set(required)):
+        raise ValueError("至少需要一项检查，且必测标识不能重复")
+    for item in required:
+        note(item)
+        validate_nodeid(item)
+    old = current(db)
+    if reason is not None:
+        reason = note(reason)
+        if not old:
+            raise ValueError("没有可修订的计划")
+        if set(old["required"]) - set(required):
+            raise ValueError("修订不能移除既有必测项，请保留原检查并追加新要求")
+        task, revision = old["task"], old["revision"] + 1
+    else:
+        if old and not db.execute("SELECT 1 FROM reviews WHERE stage=?", (old["stage"],)).fetchone():
+            raise ValueError("已有未收尾任务，请先 resume，需求变动使用 revise")
+        task, revision = (old["task"] + 1 if old else 1), 1
+    stage = f"t{task}-r{revision}"
+    db.execute("INSERT INTO plans VALUES (?,?,?,?,?,?,?,?,?)", (
+        stage, task, revision, goal, source, reason or "", json.dumps(required),
+        json.dumps(baseline), now(),
+    ))
+    return stage
+
+
+def begin(db, stage: str, snapshot: dict, hypothesis: str = "") -> str:
+    ensure_idle(db)
+    run_id = uuid4().hex
+    db.execute("INSERT INTO runs(run_id,stage,started,snapshot,hypothesis) VALUES (?,?,?,?,?)",
+               (run_id, stage, now(), json.dumps(snapshot), hypothesis))
+    return run_id
+
+
+def finish(db, run_id: str, result: dict):
+    row = db.execute("SELECT result FROM runs WHERE run_id=?", (run_id,)).fetchone()
+    if not row:
+        raise ValueError("找不到该次运行")
+    if row["result"] is not None:
+        if json.loads(row["result"]) != result:
+            raise ValueError("已有不同的运行结果，拒绝覆盖")
+        return
+    db.execute("UPDATE runs SET ended=?, result=? WHERE run_id=?",
+               (now(), json.dumps(result), run_id))
