@@ -43,7 +43,17 @@
 | 满足约定了吗？ | 重试与同额消费两项通过 | 交易 A 和 B 编号不同，同店、同一分钟、同额。C 作对照。中断后重试两次，三笔记录各出现一次，逐笔与原始内容相符。 |
 | 对账真的更快了吗？ | 待验证 | 需要比较真实使用者处理相近账单的耗时与错误。示例数据回答不了这个问题。 |
 
-**下一个项目，检验学到了什么。** 每个有独立成果的阶段都会生成简短复盘和一篇中文博客草稿，默认留在本地。这次的文章可以叫《为什么“没有重复”也可能丢了账》。真正值得带走的是一种检查方法。
+### 每个阶段结束，先决定下一步还值不值得做
+
+从调研有了结论、产品方案定稿，到一个功能可以试用，每次取得独立成果，BuildSaga 都会暂停向前推进。它会对照最初目标、现有产品和规划，回看过去的决定，再选择继续、返工或暂缓。决定放弃一条路线也值得复盘。
+
+> **BuildSaga**　我回看了最初的两条自动检查。把 C 从结果里拿掉，「编号不重复」和「同额的 A、B 都在」依然通过。人工逐笔核对能发现这种遗漏。我会保留原检查，把逐笔核对也加进自动测试，再用缺 C 和完整的两份样本复验。
+
+每次收尾都会留下两份本地材料。**内部复盘**记录证据、纠偏、保留的优点和复验时机。**中文博客草稿**面向没跟过项目的读者，讲清一个具体问题，例如《为什么“没有重复”也可能丢了账》。公开发布另行决定。
+
+下一阶段开始时会接回这些改进，结束时报告效果。如果新做法增加了负担却没有改善结果，可以撤销。还没碰到合适的验证场景，就保留为待验证。
+
+### 下一个项目，检验学到了什么
 
 > **你**　我要做库存导入，上次的经验能用吗？
 >
@@ -67,7 +77,9 @@
 | --- | --- | --- |
 | 1 · 中断后接着做 | 从一条明确需求开始，在已有项目里完成一个本地改动。 | 新会话没有聊天历史，仍能保留人工改动。代码或要求变化后，指出哪些验证过期，沿用可确认未受影响的结果。 |
 | 2 · 从问题到本地产品 | 从模糊问题出发，走完选题、设计、开发、需求变化和本地交付。 | 用真实界面、服务和数据库重放账单案例。故意漏跑、跳过或让关键测试失败，都不能报告全部通过。 |
-| 3 · 把经验用到别处 | 生成复盘和草稿，在独立库存项目中尝试复用。 | 先用错误实现触发失败，修复后通过，并明确哪些原有业务规则不能照搬。 |
+| 3 · 把经验用到别处 | 在独立库存项目中试用前面阶段留下的检查方法。 | 先用错误实现触发失败，修复后通过，并明确哪些原有业务规则不能照搬。 |
+
+**每个阶段都要验收复盘。** 从第一阶段起，能追溯一项决定的依据，找到独立草稿，并在下一阶段找回尚待验证的改进。重复收尾不生成重复稿，也不覆盖人工修改。工程结果和复盘完成情况分开报告。
 
 三个阶段合起来才是首版目标。首版在本地工作区里一次推进一项任务，支持有明确范围的公开资料调研和可复现的本地交付。多平台持续采集、全天候执行、生产环境自动部署和团队控制台留待后续验证。
 
@@ -120,7 +132,17 @@ Imagine a statement importer. The requests below are hypothetical. Whether peopl
 | Does it do what we agreed? | Both retry and equal-amount cases passed. | A and B have different IDs but the same store, minute, and amount. C is a control. After an interruption and two retries, each record appears once and matches its original details. |
 | Is reconciliation faster? | Awaiting evidence. | Compare real users’ time and errors on similar statements. Sample data can’t establish this. |
 
-**On the next project, test the lesson.** Each milestone with a concrete result produces a short retrospective and a standalone blog draft in Chinese. Both stay local by default. This article might explore how a duplicate-free ledger can still be missing transactions. The useful part to carry forward is the test.
+### Pause before deciding what comes next
+
+Whenever a stage yields a result, from a research finding or design decision to a working feature, BuildSaga would pause. It would compare the current product with the original goal and plan, revisit earlier decisions, and decide whether to continue, rework, or defer. Abandoning an approach also deserves a review.
+
+> **BuildSaga**　I revisited our first two automated checks. With C removed, the IDs were still unique, and A and B were both present. Comparing each record by hand would catch the omission. I’ll keep both checks, automate the full comparison, and rerun it with C missing and with all three records present.
+
+Each stage produces two local documents. A **private retrospective** records the evidence, what to keep or change, and when to check the effects. A **standalone blog draft in Chinese** explains one question for someone new to the project, such as how a duplicate-free ledger can still be missing a transaction. Publication is a separate decision.
+
+The next stage picks up these changes at the start and reports their effects at the end. A change that adds work without improving results can be rolled back. If the right test hasn’t come up yet, the result stays open.
+
+### Test the lesson on the next project
 
 > **You**  Can we use what we learned for an inventory importer?
 >
@@ -144,7 +166,9 @@ A single Codex skill guides research, design, coding, and explanation. A small l
 | --- | --- | --- |
 | 1 · Resume work | Make a local change in an existing project from one clear requirement. | A fresh session preserves your edits, flags stale checks after code or requirements change, and keeps results it can show are unaffected. |
 | 2 · Deliver locally | Take a rough problem through discovery, design, implementation, a change of requirements, and delivery. | Replay the statement example through a real interface, service, and database. Missing, skipped, or failing required tests must prevent an all-clear. |
-| 3 · Apply a lesson elsewhere | Draft the retrospective and article, then test a lesson in a separate inventory project. | Demonstrate a failure on a deliberately faulty implementation, pass after the fix, and identify which business rules cannot transfer. |
+| 3 · Apply a lesson elsewhere | Try a check from an earlier stage in a separate inventory project. | Demonstrate a failure on a deliberately faulty implementation, pass after the fix, and identify which business rules cannot transfer. |
+
+**Review every stage from the first one onward.** A reader should be able to trace a decision to its evidence, find the standalone draft, and recover pending improvements in the next stage. Repeating the review must preserve human edits and avoid duplicate drafts. Track review completion separately from engineering results.
 
 All three stages make up the first release. Start with one active task at a time in a local workspace, focused public research, and reproducible local delivery. Continuous data collection, unattended background work, automated production deployments, and a team dashboard can wait.
 

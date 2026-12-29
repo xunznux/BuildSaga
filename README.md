@@ -36,7 +36,9 @@
 
 **看看用户是否真的省了时间。** 重新导入后账目准确，说明功能符合约定。用户下次对账用了多久、还需不需要逐笔检查，要等他们实际用过才知道。没有反馈时，这个问题会保留为「待验证」。
 
-**把这次经验带到下一次创造。** 每完成一个阶段，BuildSaga 会整理关键取舍和失败经历，写成一篇可独立阅读的中文博客草稿。下次做库存管理时，它还可以提醒你试一试，入库单导入到一半中断了，重试会不会多算一批货？
+**每个阶段都回头看一次。** BuildSaga 会先停下来，对照最初的目标和实际结果，检查当初的决定是否还合适。有效的做法留下，走偏的地方及时改，下一阶段再检查改动有没有用。你会得到一份内部复盘和一篇可以独立阅读的中文博客草稿。
+
+**把这次经验带到下一次创造。** 下次做库存管理时，BuildSaga 可以提醒你试一试，入库单导入到一半中断了，重试会不会多算或漏算一批货？
 
 #### 你想参与多少，由你决定
 
@@ -96,7 +98,9 @@ You can start with a specific request, tell BuildSaga what interests you and how
 
 **Check whether people actually save time.** Accurate records after a retry show that the feature works as agreed. How long does reconciliation take now? Do people still check every entry? Those questions stay open until someone uses the product and reports back.
 
-**Bring the lesson to the next project.** At each milestone, BuildSaga would turn key decisions and failed attempts into a standalone blog draft in Chinese. Later, while building an inventory tool, you could revisit the same failure. If a stock import stops halfway through, could retrying count a shipment twice?
+**Pause at the end of each stage.** BuildSaga would compare the results with your original goal and revisit earlier decisions. Keep what worked, correct what went off course, and check the effects in the next stage. You’d get a private retrospective and a separate, standalone blog draft in Chinese.
+
+**Bring the lesson to the next project.** Later, while building an inventory tool, you could revisit the same failure. If an import stops halfway through, could retrying count a shipment twice or lose it entirely?
 
 #### Choose how involved you want to be
 
