@@ -172,7 +172,7 @@ def test_requirement_trace(repo):
 
 
 def test_camera_demo():
-    demo = subprocess.run([sys.executable, "examples/discovery.py", "--json"],
+    demo = subprocess.run([sys.executable, "examples/discovery.py", "--json", "--revision"],
                           cwd=ROOT, text=True, capture_output=True, timeout=45)
     assert demo.returncode == 0, demo.stderr
     report = json.loads(demo.stdout)
@@ -181,6 +181,15 @@ def test_camera_demo():
     assert report["before"]["status"] == "failed" and report["before"]["missing"] == []
     assert report["after"]["status"] == "passed" and report["after"]["missing"] == ["B/001"]
     assert report["before"]["run_id"] != report["after"]["run_id"]
+    update = report["revision"]
+    assert update["stage"] == "t1-r2"
+    assert [d["decision"] for d in update["changes"]["decisions"]] == ["pilot", "hold", "pilot"]
+    assert list(update["changes"]["requirements"]) == ["R3"]
+    assert update["before"]["checks"] == {"R1": "passed", "R2": "passed", "R3": "failed"}
+    assert update["after"]["checks"] == {"R1": "passed", "R2": "passed", "R3": "passed"}
+    assert update["after"]["missing"] == ["archive/1001.JPG"]
+    assert len({sample["run_id"] for case in (report, update)
+                for sample in (case["before"], case["after"])}) == 4
 
 
 def test_hold_is_visible_even_after_an_unrelated_idea(repo):
