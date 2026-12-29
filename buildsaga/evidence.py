@@ -149,7 +149,7 @@ def collect_ids(root: Path, files: list[str]) -> list[str]:
             if code == 5:
                 raise ValueError("pytest 未收集到用例，请核对文件名、测试环境与收集规则")
             if code or report.is_symlink() or not report.is_file():
-                raise ValueError("pytest 收集失败，请在可信环境用 pytest --collect-only 检查导入和配置")
+                raise ValueError("pytest 收集失败，请在可信环境用 python -m pytest --collect-only . 检查导入和配置")
             with report.open("rb") as stream:
                 data = stream.read(_MAX_REPORT + 1)
     except PackageNotFoundError:
@@ -218,6 +218,9 @@ def run_pytest(root: Path, required: list[str], diagnostics=None, *, timeout: in
     try:
         observed = _parse_report(data, run, diagnostics)
     except (ET.ParseError, ValueError):
+        if result["exit_code"] == 2:
+            return dict(result, reason="pytest 中断且报告无效，请先核对现场。"
+                        "在可信项目中用 python -m pytest --collect-only . 排查收集与导入错误")
         return dict(result, reason="报告损坏、过期或用例记录冲突，请核对本次测试并重新运行")
 
     result["cases"] = {name: observed.get(name, "missing") for name in required}

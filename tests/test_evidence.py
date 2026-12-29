@@ -222,3 +222,13 @@ def pytest_sessionfinish(session):
     result = run_pytest(tmp_path, [FIRST], diagnostics=details)
     assert result["cases"][FIRST] == "invalid"
     assert not details and result.get("outside_failures") is None
+
+
+def test_interrupted_collection_suggests_safe_diagnosis(tmp_path):
+    (tmp_path / "test_sample.py").write_text("def test_first(): pass\n")
+    (tmp_path / "test_other.py").write_text("raise ImportError('private diagnostic')\n")
+    details = []
+    result = run_pytest(tmp_path, [FIRST], diagnostics=details)
+    assert result["exit_code"] == 2 and result["cases"] == {FIRST: "invalid"}
+    assert "--collect-only ." in result["reason"]
+    assert not result["passed"] and not details and "private diagnostic" not in str(result)

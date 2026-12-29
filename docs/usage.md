@@ -54,6 +54,8 @@ buildsaga --json resume
 
 日常调试可直接使用项目原有的 pytest。需要保留验收证据时用 `check`。若预计要排查失败，可在**本次运行前**选用 `buildsaga --json -C ./my-project check --show-failures`。这条命令会实际运行测试，消耗一次尝试。上次失败后仍需提供 `--hypothesis`。每次最多向标准错误输出前十个失败或错误的用例名与消息，各取前 240 个字符。标准输出仍是 JSON。附加诊断不会进入 BuildSaga 历史，无法事后调取。**消息可能含私密值，终端或自动化日志可能留存。** 仅在受控环境中开启。默认关闭。
 
+若 pytest 中断且报告无效，先核对现场。在授权的可信项目中用 `python -m pytest --collect-only .` 排查收集与导入错误。末尾的点很重要，BuildSaga 从仓库根显式收集，范围可能比项目默认的 `testpaths` 大。留意归档的旧测试和示例依赖。此诊断沿用本机 pytest 配置，仍会执行项目导入和收集钩子。
+
 ### 从计划到复盘
 
 在有效任务上运行 `buildsaga progress` 对照历次目标、修订原因、历史收尾、改进复验和当前有效的必测项。工程通过数只统计本次约定的条件。过期结果显示为历史线索。用 `history` 查每次运行。按进度中的编号用 [`changes i2 i4`](discovery.md#回看为什么改了需求) 回查简报与验收变化。使用 Skill 时可从一个问题开始，[交付指南](../skills/buildsaga/references/delivery.md)说明如何识别假设、选取失败样本和组织交付。
@@ -148,6 +150,8 @@ buildsaga --json resume
 Retry, equal amounts, price conflicts and timestamp changes might pass while a separate merchant test fails. BuildSaga runs the full suite. The summary counts failures and errors outside the required list. The JSON field `outside_failures` is that count for a valid report. A value of `null` means the count is unavailable, for example with older records or invalid reports. A stale count is historical only.
 
 Use the project's pytest workflow for everyday debugging. Run `check` when you need verification evidence. For diagnostics, opt in **before the run** with `buildsaga --json -C ./my-project check --show-failures`. This executes the suite and consumes an attempt. A retry after failure still needs `--hypothesis`. The first ten failures or errors go to stderr with up to 240 characters each for the test ID and message. Standard output stays JSON. The extra details stay out of BuildSaga history and cannot be retrieved later. **Diagnostics may contain private values and may persist in terminal or automation logs.** Enable them only in a controlled environment. They are off by default.
+
+If pytest was interrupted and its report is invalid, check for side effects first. In a trusted, authorized project, try `python -m pytest --collect-only .` to investigate collection and import errors. Keep the final dot. BuildSaga explicitly collects from the repository root, which may include more than the default `testpaths`. Check archived tests and example dependencies. The diagnostic uses local pytest settings and runs project imports and collection hooks.
 
 ### Plan, execute and review
 
