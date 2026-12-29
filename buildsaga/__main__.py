@@ -53,6 +53,11 @@ def parser():
     handoff.add_argument("--unblock", help="阻塞已解除的依据")
     handoff.add_argument("--next", help="可以独立推进的事项")
     check = commands.add_parser("check", help="在可信项目中运行完整 pytest 并核验必测项")
+    delivery = check.add_mutually_exclusive_group()
+    delivery.add_argument("--artifact", dest="artifacts", action="append", metavar="PATH",
+                          help="记录交付文件的 SHA-256，路径相对 Git 根目录。重复指定完整清单，省略沿用同修订上次清单")
+    delivery.add_argument("--no-artifacts", action="store_const", dest="artifacts", const=[],
+                          help="本次起清空沿用的交付文件清单，历史保留")
     check.add_argument("--timeout", type=int, metavar="SECONDS",
                        help="本次 pytest 超时秒数，默认 120")
     check.add_argument("--show-failures", action="store_true",
@@ -140,7 +145,7 @@ def dispatch(args):
         return workflow.resume(root)
     diagnostics = [] if args.show_failures else None
     data = workflow.check(root, hypothesis=args.hypothesis, reopen=args.reopen,
-                          diagnostics=diagnostics, timeout=args.timeout)
+                          diagnostics=diagnostics, timeout=args.timeout, artifacts=args.artifacts)
     for nodeid, message in diagnostics or ():
         print(f"pytest  {_excerpt(nodeid)}  {_excerpt(message)}", file=sys.stderr)
     return data
@@ -225,6 +230,8 @@ def summary(data, *, show_review=False):
         lines.append("变更  " + "、".join(data["changed"]))
     if data.get("run_id"):
         lines.append("运行  " + data["run_id"])
+    for path, digest in data.get("artifacts", {}).items():
+        lines.append(f"运行前交付文件  {path}  SHA-256 {digest}")
     for item in data.get("required", []):
         state = data["cases"].get(item, "unverified")
         if data["status"] == "stale":

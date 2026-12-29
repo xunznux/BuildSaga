@@ -1,5 +1,6 @@
 """Read a Git worktree and isolate BuildSaga's per-worktree state."""
 
+from contextlib import ExitStack
 import hashlib
 import os
 from pathlib import Path
@@ -88,7 +89,27 @@ def local_dir(root: Path, *, create: bool = False) -> Path | None:
     return local
 
 
-def _worktree(root: Path, name: str) -> str | None:
+def _artifact(root: Path, relative: Path, expected) -> str | None:
+    """Open the file we inspected. Never follow a swapped link on POSIX."""
+    with ExitStack() as stack:
+        if os.open in os.supports_dir_fd and hasattr(os, "O_NOFOLLOW"):
+            directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+            stack.callback(os.close, directory)
+            for part in relative.parts[:-1]:
+                flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+                directory = os.open(part, flags, dir_fd=directory)
+                stack.callback(os.close, directory)
+            fd = os.open(relative.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+            stream = stack.enter_context(os.fdopen(fd, "rb"))
+        else:
+            stream = stack.enter_context((root / relative).open("rb"))
+        info = os.fstat(stream.fileno())
+        if not os.path.samestat(expected, info) or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            return None
+        return f"{info.st_mode:o}:" + hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def _worktree(root: Path, name: str, *, artifact=False) -> str | None:
     """Hash a regular file or the link itself, never the link target."""
     relative = Path(name)
     if relative.is_absolute() or ".." in relative.parts:
@@ -100,9 +121,14 @@ def _worktree(root: Path, name: str) -> str | None:
             return None
     path /= relative.name
     try:
-        mode = path.lstat().st_mode
+        info = path.lstat()
+        mode = info.st_mode
     except (FileNotFoundError, NotADirectoryError):
         return None
+    if artifact:
+        if not stat.S_ISREG(mode) or info.st_nlink != 1:
+            return None
+        return _artifact(root, relative, info)
     if stat.S_ISDIR(mode):
         return None  # a tracked file replaced by a directory
     if stat.S_ISLNK(mode):
@@ -114,7 +140,7 @@ def _worktree(root: Path, name: str) -> str | None:
     return f"{mode:o}:{digest}"
 
 
-def snapshot(root: Path, *, include=()) -> dict:
+def snapshot(root: Path, *, include=(), artifacts=()) -> dict:
     """Capture index identities independently of current file contents."""
     if root.resolve() != find_root(root):
         raise ValueError("快照需要 Git 工作区根目录")
@@ -139,12 +165,18 @@ def snapshot(root: Path, *, include=()) -> dict:
             index[path] = identity
     # Explicitly required tests can live under ignored paths. A missing file
     # must also be represented, so creating it invalidates previous evidence.
-    for name in include:
+    for name in (*include, *artifacts):
         index.setdefault(name, None)
-    files = {
-        path: {"index": index[path], "worktree": _worktree(root, path)}
-        for path in sorted(index)
-    }
+    files = {}
+    for path in sorted(index):
+        try:
+            value = _worktree(root, path, artifact=path in artifacts)
+        except OSError:
+            if path not in artifacts:
+                raise
+            # Loss of access after starting a run invalidates its evidence.
+            value = None
+        files[path] = {"index": index[path], "worktree": value}
     return {"head": head, "branch": os.fsdecode(ref).strip() or None, "files": files}
 
 

@@ -9,7 +9,21 @@ from .evidence import collect_ids, run_pytest, validate_filename, validate_nodei
 from .workspace import changes, snapshot
 
 
-def _snapshot(root: Path, required: list[str], files=()) -> dict:
+def _artifact_paths(names):
+    paths = set()
+    for name in names:
+        path = Path(name)
+        canonical = path.as_posix()
+        if (name.removeprefix("./") != canonical or store.note(canonical) != canonical
+                or not path.parts or path.is_absolute()
+                or any(part.startswith(".") for part in path.parts)
+                or "\\" in name or ":" in name):
+            raise ValueError("交付文件请使用相对 Git 根目录的普通路径，排除隐藏路径和上级目录")
+        paths.add(canonical)
+    return paths
+
+
+def _snapshot(root: Path, required: list[str], files=(), artifacts=()) -> dict:
     paths = set(files)
     for nodeid in required:
         validate_nodeid(nodeid)
@@ -18,9 +32,17 @@ def _snapshot(root: Path, required: list[str], files=()) -> dict:
         validate_filename(name)
         if name.startswith((".git/", ".buildsaga/")) or (root / name).resolve() != root / name:
             raise ValueError("必测文件必须是项目中的普通文件，不能使用链接或内部路径")
-    state = snapshot(root, include=paths)
+    state = snapshot(root, include=paths, artifacts=artifacts)
     state["runtime"] = _runtime()
     return state
+
+
+def _artifacts(run):
+    return run.get("artifacts", {}) if run else {}
+
+
+def _live(root, plan, run):
+    return _snapshot(root, plan["required"], (), _artifact_paths(_artifacts(run)))
 
 
 def _runtime():
@@ -138,7 +160,7 @@ def handoff(root, mode, *, reserve=None, until=None, handback=None, learn=None,
         if not state["block"] and not state["reserve"]:
             runs = store.attempts(db, stage)
             if (runs and closing.inspect_review(root, db, stage, runs[-1]["run_id"])["finished"]
-                    and _status(plan, runs[-1], _snapshot(root, plan["required"]))[0] == "passed"):
+                    and _status(plan, runs[-1], _live(root, plan, runs[-1]))[0] == "passed"):
                 raise ValueError("该阶段已收尾，请先建立新任务或修订需求")
         if (reserve is None) != (until is None):
             raise ValueError("请同时说明人工范围 --reserve 和交还条件 --until")
@@ -242,7 +264,7 @@ def resume(root: Path, *, progress=False) -> dict:
             return {**extra, "status": "empty", "runtime": runtime, "next": action}
         runs = store.attempts(db, plan["stage"])
         run = runs[-1] if runs else None
-        live = _snapshot(root, plan["required"])
+        live = _live(root, plan, run)
         status, action, changed = _status(plan, run, live)
         result = (run and run["result"]) or {}
         if linked := store.linked_brief(db, plan["task"]):
@@ -285,7 +307,7 @@ def resume(root: Path, *, progress=False) -> dict:
             "reason": plan["reason"], "required": plan["required"],
             "status": status, "next": action, "changed": changed, "retry": retry,
             "head": live["head"], "branch": live["branch"], "runtime": live["runtime"],
-            "run_id": run_id, "review": review, "followups": followups,
+            "run_id": run_id, "artifacts": _artifacts(run), "review": review, "followups": followups,
             "started": run["started"] if run else None, "ended": run["ended"] if run else None,
             "tested_head": run["snapshot"]["head"] if run else None,
             "cases": result.get("cases", {}), "exit_code": result.get("exit_code"),
@@ -295,7 +317,7 @@ def resume(root: Path, *, progress=False) -> dict:
 
 
 def check(root: Path, *, hypothesis: str = "", reopen: str = "", diagnostics=None,
-          timeout: int | None = None) -> dict:
+          timeout: int | None = None, artifacts=None) -> dict:
     # Reject invalid waits before opening a run. Poll backends may use signed 32-bit ms.
     if timeout is not None and (type(timeout) is not int or not 1 <= timeout <= 2_147_483):
         raise ValueError("请用 --timeout 指定 1 到 2147483 之间的整数秒数")
@@ -304,7 +326,16 @@ def check(root: Path, *, hypothesis: str = "", reopen: str = "", diagnostics=Non
         store.ensure_idle(db)
         if store.current_handoff(db, plan["task"])["block"]:
             raise ValueError("整套核验仍有阻塞，请先 resume 核对条件")
-        before = _snapshot(root, plan["required"])
+        if artifacts is None:
+            artifacts = store.last_artifacts(db, plan["stage"])
+        paths = _artifact_paths(artifacts)
+        before = _snapshot(root, plan["required"], artifacts=paths)
+        digests = {}
+        for path in sorted(paths):
+            value = before["files"][path]["worktree"]
+            if value is None:
+                raise ValueError(f"无法核验交付文件 {path}，请检查文件是否存在、可读且不是链接或目录")
+            digests[path] = value.partition(":")[2]
         retry = _retry(db, plan["task"], before)
         hypothesis = store.note(hypothesis) if hypothesis else ""
         if retry["paused"] and not reopen:
@@ -315,14 +346,15 @@ def check(root: Path, *, hypothesis: str = "", reopen: str = "", diagnostics=Non
             raise ValueError("请用 --hypothesis 提供新的修复假设")
         if reopen:
             reopen = store.note(reopen)
-        run_id = store.begin(db, plan["stage"], before, hypothesis)
+        run_id = store.begin(db, plan["stage"], before, hypothesis, artifacts=digests)
 
     # A crash leaves an open attempt. Recovery must not repeat a command.
     options = {} if timeout is None else {"timeout": timeout}
     result = run_pytest(root, plan["required"], diagnostics, **options)
     if reopen:
         result["reopen"] = reopen
-    result["during"] = _diff(before, _snapshot(root, plan["required"]))
+    after = _snapshot(root, plan["required"], artifacts=paths)
+    result["during"] = _diff(before, after)
     with store.database(root, write=True) as db:
         # Preserve the evidence link even after a later revision or task.
         if result["passed"] and not result["during"] and store.lesson(db, plan["task"]):
@@ -354,7 +386,7 @@ def review(root, *, finish=False):
         report = closing.inspect_review(root, db, stage, run_id, create=True)
         if finish:
             _require_handover(db, plan["task"])
-            state, _, _ = _status(plan, run, _snapshot(root, plan["required"]))
+            state, _, _ = _status(plan, run, _live(root, plan, run))
             if state != "passed":
                 raise ValueError("收尾需要当前修订的有效工程检查，请先 resume")
             closing.finish(db, stage, run_id, report)

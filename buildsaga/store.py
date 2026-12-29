@@ -71,7 +71,7 @@ def database(root: Path, *, write=False, create=False, missing="尚无计划，�
         if fresh:
             db.executescript("BEGIN IMMEDIATE;\n" + _SCHEMA + "\nCOMMIT;")
         if (db.execute("PRAGMA application_id").fetchone()[0] != 1112752455
-                or db.execute("PRAGMA user_version").fetchone()[0] not in (1, 2, 3, 4)):
+                or db.execute("PRAGMA user_version").fetchone()[0] not in (1, 2, 3, 4, 5)):
             raise ValueError("记录库来源或版本不匹配，已保留原文件")
         with db:
             db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
@@ -80,7 +80,7 @@ def database(root: Path, *, write=False, create=False, missing="尚无计划，�
 
 def decode(row):
     data = dict(row)
-    for key in ("required", "baseline", "snapshot", "result", "binding"):
+    for key in ("required", "baseline", "snapshot", "result", "binding", "artifacts"):
         if data.get(key) is not None:
             data[key] = json.loads(data[key])
     return data
@@ -95,6 +95,13 @@ def attempts(db, stage: str) -> list[dict]:
     return [decode(r) for r in db.execute(
         "SELECT * FROM runs WHERE stage=? ORDER BY rowid", (stage,)
     )]
+
+
+def last_artifacts(db, stage: str):
+    if db.execute("PRAGMA user_version").fetchone()[0] < 5:
+        return {}
+    row = db.execute("SELECT artifacts FROM runs WHERE stage=? ORDER BY rowid DESC LIMIT 1", (stage,)).fetchone()
+    return json.loads(row["artifacts"]) if row else {}
 
 
 def timeline(db):
@@ -169,8 +176,7 @@ def lesson(db, task):
     return decode(row) if row else None
 
 
-def add_brief(db, idea, content, previous=None):
-    """Append one immutable snapshot, migrating only on the first explicit write."""
+def _ensure_briefs(db):
     # An earlier client must still be able to write the result of its active run.
     if db.execute("PRAGMA user_version").fetchone()[0] < 4:
         ensure_idle(db)
@@ -185,6 +191,11 @@ def add_brief(db, idea, content, previous=None):
             brief INTEGER NOT NULL REFERENCES briefs(id), mapping TEXT NOT NULL
         )""")
         db.execute("PRAGMA user_version=4")
+
+
+def add_brief(db, idea, content, previous=None):
+    """Append one immutable snapshot, migrating only on the first explicit write."""
+    _ensure_briefs(db)
     origin = previous["origin"][1:] if previous else None
     parent = previous["id"][1:] if previous else None
     cursor = db.execute(
@@ -219,12 +230,13 @@ def history(db) -> dict:
         return {"plans": [], "runs": [], "reviews": [], "followups": [], "handoffs": [], "lessons": [],
                 "briefs": [], "brief_links": []}
     version = db.execute("PRAGMA user_version").fetchone()[0]
+    artifacts = "artifacts" if version >= 5 else "'{}' AS artifacts"
     # Do not export the potentially large map of private worktree filenames.
     return {
         "plans": [decode(r) for r in db.execute(
             "SELECT stage,goal,source,required,reason,created FROM plans ORDER BY rowid")],
         "runs": [decode(r) for r in db.execute(
-            "SELECT run_id,stage,started,ended,hypothesis,result FROM runs ORDER BY rowid")],
+            f"SELECT run_id,stage,started,ended,hypothesis,result,{artifacts} FROM runs ORDER BY rowid")],
         "reviews": [dict(r) for r in db.execute("SELECT * FROM reviews ORDER BY rowid")],
         "followups": [dict(r) for r in db.execute("SELECT * FROM followups ORDER BY rowid")],
         "handoffs": [dict(r) for r in db.execute("SELECT * FROM handoffs ORDER BY rowid")]
@@ -273,11 +285,18 @@ def plan(db, goal: str, required: list[str], baseline: dict, *, source: str,
     return stage
 
 
-def begin(db, stage: str, snapshot: dict, hypothesis: str = "") -> str:
+def begin(db, stage: str, snapshot: dict, hypothesis: str = "", *, artifacts=None) -> str:
     ensure_idle(db)
+    if artifacts and db.execute("PRAGMA user_version").fetchone()[0] < 5:
+        # Older clients could otherwise overwrite the active scope on a retry.
+        _ensure_briefs(db)
+        db.execute("ALTER TABLE runs ADD COLUMN artifacts TEXT NOT NULL DEFAULT '{}'")
+        db.execute("PRAGMA user_version=5")
     run_id = uuid4().hex
     db.execute("INSERT INTO runs(run_id,stage,started,snapshot,hypothesis) VALUES (?,?,?,?,?)",
                (run_id, stage, now(), json.dumps(snapshot), hypothesis))
+    if artifacts:
+        db.execute("UPDATE runs SET artifacts=? WHERE run_id=?", (json.dumps(artifacts), run_id))
     return run_id
 
 
