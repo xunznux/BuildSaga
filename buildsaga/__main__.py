@@ -162,6 +162,8 @@ _LABELS = {
 
 def summary(data, *, show_review=False):
     lines = [f"{data.get('stage', '')}  {_LABELS[data['status']]}  {data.get('goal', '')}".strip()]
+    if data["status"] == "empty" and (runtime := data.get("runtime")):
+        lines.append(f"当前环境  Python {runtime['python']} · pytest {_excerpt(runtime['pytest'] or '未找到')}")
     linked = data.get("brief")
     if linked:
         lines.append(f"需求基线 {linked['id']} · {linked['stage']}（仅对应工程检查）")

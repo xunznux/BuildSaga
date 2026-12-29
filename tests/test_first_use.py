@@ -147,3 +147,21 @@ def test_explicit_required_and_collected_still_check_the_whole_suite(project):
     checked = cli(project, "check", code=1)
     assert checked["cases"][extra + "::test_more"] == "skipped"
     assert checked["outside_failures"] == 1 and checked["status"] != "passed"
+
+
+def test_empty_project_uses_metadata_without_running_tests(project, monkeypatch):
+    from buildsaga import workflow
+    from buildsaga.__main__ import summary
+
+    (project / "conftest.py").write_text('raise RuntimeError("no collection")\n')
+    initial = cli(project, "inspect")
+    assert initial["runtime"]["pytest"] == pytest.__version__
+    assert "pytest " + pytest.__version__ in summary(initial)
+
+    def unavailable(name):
+        raise workflow.PackageNotFoundError(name)
+
+    monkeypatch.setattr(workflow, "version", unavailable)
+    state = workflow.resume(project)
+    assert state["runtime"]["pytest"] is None and "未找到 pytest" in state["next"]
+    assert "idea" in state["next"] and not (project / ".buildsaga").exists()

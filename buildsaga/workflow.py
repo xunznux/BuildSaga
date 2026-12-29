@@ -19,12 +19,17 @@ def _snapshot(root: Path, required: list[str], files=()) -> dict:
         if name.startswith((".git/", ".buildsaga/")) or (root / name).resolve() != root / name:
             raise ValueError("必测文件必须是项目中的普通文件，不能使用链接或内部路径")
     state = snapshot(root, include=paths)
+    state["runtime"] = _runtime()
+    return state
+
+
+def _runtime():
+    """Look up installed metadata without importing pytest or collecting tests."""
     try:
         pytest_version = version("pytest")
     except PackageNotFoundError:
         pytest_version = None
-    state["runtime"] = {"python": sys.version.split()[0], "pytest": pytest_version}
-    return state
+    return {"python": sys.version.split()[0], "pytest": pytest_version}
 
 
 def _diff(before, after):
@@ -230,7 +235,11 @@ def resume(root: Path, *, progress=False) -> dict:
             if not plan:
                 return {**extra, "status": "discovery", "next": latest["next"]}
         if not plan:
-            return {**extra, "status": "empty", "next": "用 idea 记录想法，或用 plan 建立已有明确要求的任务"}
+            runtime = _runtime()
+            action = "用 idea 记录想法。已有明确目标时用 plan 约定必测项"
+            if runtime["pytest"] is None:
+                action += "。当前环境未找到 pytest，收集或核验前请切换到项目测试环境"
+            return {**extra, "status": "empty", "runtime": runtime, "next": action}
         runs = store.attempts(db, plan["stage"])
         run = runs[-1] if runs else None
         live = _snapshot(root, plan["required"])
