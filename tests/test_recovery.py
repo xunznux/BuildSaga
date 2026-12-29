@@ -65,6 +65,17 @@ def test_revision_invalidates_all_required_results(project, monkeypatch):
         assert store.history(db)["runs"][0]["result"]["passed"]
 
 
+def test_ignored_required_test_is_still_an_input(project):
+    (project / ".gitignore").write_text("test_app.py\n")
+    test = project / "test_app.py"
+    test.write_text("def test_input(): assert True")
+    assert workflow.check(project)["status"] == "passed"
+    test.write_text("def test_input(): assert False")
+    resumed = workflow.resume(project)
+    assert resumed["status"] == "stale"
+    assert resumed["changed"] == ["test_app.py"]
+
+
 def test_retry_budget_counts_failures_across_revisions(project, monkeypatch):
     monkeypatch.setattr(workflow, "run_pytest", lambda *_: FAILED.copy())
     workflow.check(project)

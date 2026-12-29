@@ -114,7 +114,7 @@ def _worktree(root: Path, name: str) -> str | None:
     return f"{mode:o}:{digest}"
 
 
-def snapshot(root: Path) -> dict:
+def snapshot(root: Path, *, include=()) -> dict:
     """Capture index identities independently of current file contents."""
     if root.resolve() != find_root(root):
         raise ValueError("快照需要 Git 工作区根目录")
@@ -137,6 +137,10 @@ def snapshot(root: Path) -> dict:
             if path.endswith("/"):
                 raise ValueError("存在未跟踪的嵌套仓库，无法可靠核验")
             index[path] = None
+    # Explicitly required tests can live under ignored paths. A missing file
+    # must also be represented, so creating it invalidates previous evidence.
+    for name in include:
+        index.setdefault(name, None)
     files = {
         path: {"index": index[path], "worktree": _worktree(root, path)}
         for path in sorted(index)

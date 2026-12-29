@@ -5,12 +5,19 @@ from pathlib import Path
 import sys
 
 from . import store
-from .evidence import run_pytest
+from .evidence import run_pytest, validate_nodeid
 from .workspace import changes, snapshot
 
 
-def _snapshot(root: Path) -> dict:
-    state = snapshot(root)
+def _snapshot(root: Path, required: list[str]) -> dict:
+    paths = set()
+    for nodeid in required:
+        validate_nodeid(nodeid)
+        name = nodeid.split("::", 1)[0]
+        if name.startswith((".git/", ".buildsaga/")) or (root / name).resolve() != root / name:
+            raise ValueError("必测文件必须是项目中的普通文件，不能使用链接或内部路径")
+        paths.add(name)
+    state = snapshot(root, include=paths)
     try:
         pytest_version = version("pytest")
     except PackageNotFoundError:
@@ -34,7 +41,7 @@ def _plan(db):
 
 
 def make_plan(root, goal, required, source, reason=None):
-    baseline = _snapshot(root)
+    baseline = _snapshot(root, required)
     with store.database(root, write=True, create=reason is None) as db:
         store.plan(db, goal, required, baseline, source=source, reason=reason)
     return resume(root)
@@ -93,7 +100,7 @@ def resume(root: Path) -> dict:
             return {"status": "empty", "next": "确认目标和必测用例，再运行 plan"}
         runs = store.attempts(db, plan["stage"])
         run = runs[-1] if runs else None
-        live = _snapshot(root)
+        live = _snapshot(root, plan["required"])
         status, action, changed = _status(plan, run, live)
         result = (run and run["result"]) or {}
         retry = _retry(db, plan["task"], live)
@@ -119,7 +126,7 @@ def check(root: Path, *, hypothesis: str = "", reopen: str = "") -> dict:
     with store.database(root, write=True) as db:
         plan = _plan(db)
         store.ensure_idle(db)
-        before = _snapshot(root)
+        before = _snapshot(root, plan["required"])
         retry = _retry(db, plan["task"], before)
         hypothesis = store.note(hypothesis) if hypothesis else ""
         if retry["paused"] and not reopen:
@@ -136,7 +143,7 @@ def check(root: Path, *, hypothesis: str = "", reopen: str = "") -> dict:
     result = run_pytest(root, plan["required"])
     if reopen:
         result["reopen"] = reopen
-    result["during"] = _diff(before, _snapshot(root))
+    result["during"] = _diff(before, _snapshot(root, plan["required"]))
     with store.database(root, write=True) as db:
         store.finish(db, run_id, result)
     return resume(root)
