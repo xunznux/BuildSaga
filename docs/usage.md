@@ -1,4 +1,4 @@
-# BuildSaga · 0.1.0a8
+# BuildSaga · 0.1.0a9
 
 [中文](#中文) · [English](#english) · [BuildSaga](../README.md)
 
@@ -8,7 +8,7 @@
 
 ### 接手一个项目
 
-在可信 Git 项目的 Python 3.11 以上测试环境安装 BuildSaga。已经安装的项目可以直接继续。使用本地源码时，从 BuildSaga 根目录运行 `python -m pip install .`。拿到本地 wheel 时，用实际文件路径替换 `python -m pip install ./buildsaga-0.1.0a8-py3-none-any.whl` 中的示例路径。也可以用 `uv pip install --python .venv/bin/python ./buildsaga-0.1.0a8-py3-none-any.whl`。沿用目标项目的依赖与 pytest，本仓开发环境可用 `python -m pip install -e ".[test]"`。
+在可信 Git 项目的 Python 3.11 以上测试环境安装 BuildSaga。已经安装的项目可以直接继续。使用本地源码时，从 BuildSaga 根目录运行 `python -m pip install .`。拿到本地 wheel 时，用实际文件路径替换 `python -m pip install ./buildsaga-0.1.0a9-py3-none-any.whl` 中的示例路径。也可以用 `uv pip install --python .venv/bin/python ./buildsaga-0.1.0a9-py3-none-any.whl`。沿用目标项目的依赖与 pytest，本仓开发环境可用 `python -m pip install -e ".[test]"`。
 
 **交给 Codex。** 在目标项目说「用当前可信环境的 `buildsaga skill` 找到并阅读指南。帮我修好书单去重，忽略首尾空白，保留书名中间的空格。」命令即使在仓库外也能返回随包的 [SKILL.md](../skills/buildsaga/SKILL.md) 绝对路径。无需改个人配置或手填用例名。
 
@@ -103,7 +103,7 @@ Have an idea but no tests yet? Start with [the product brief](discovery.md#engli
 
 ### Pick up a project
 
-Use the trusted test environment of your Git project with Python 3.11 or later. Skip installation if BuildSaga is already available. Run `python -m pip install .` from the BuildSaga source root, or use your actual local wheel path with `python -m pip install ./buildsaga-0.1.0a8-py3-none-any.whl` or `uv pip install --python .venv/bin/python ./buildsaga-0.1.0a8-py3-none-any.whl`. Keep the target project's dependencies and pytest. For BuildSaga development use `python -m pip install -e ".[test]"`.
+Use the trusted test environment of your Git project with Python 3.11 or later. Skip installation if BuildSaga is already available. Run `python -m pip install .` from the BuildSaga source root, or use your actual local wheel path with `python -m pip install ./buildsaga-0.1.0a9-py3-none-any.whl` or `uv pip install --python .venv/bin/python ./buildsaga-0.1.0a9-py3-none-any.whl`. Keep the target project's dependencies and pytest. For BuildSaga development use `python -m pip install -e ".[test]"`.
 
 **Ask Codex.** In the target project, say “Run `buildsaga skill` in this trusted environment and follow the guide. Fix book list duplicates. Ignore surrounding whitespace and keep spaces inside titles.” The command prints the absolute path to the bundled [SKILL.md](../skills/buildsaga/SKILL.md) even outside Git. You can leave the test IDs to Codex.
 
