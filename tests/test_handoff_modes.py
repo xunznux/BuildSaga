@@ -104,3 +104,17 @@ def test_no_silent_release_or_implicit_permission(project):
     with store.database(project) as db:
         assert len(store.history(db)["handoffs"]) == 1
         assert db.execute("PRAGMA user_version").fetchone()[0] == 2
+
+
+def test_old_next_step_does_not_override_a_new_pass(project):
+    from buildsaga.__main__ import summary
+
+    note = "跨目录漏图分支尚未执行。"
+    planned = workflow.handoff(project, "auto", next_step=note)
+    assert note in planned["next"] and "。。" not in planned["next"]
+    checked = workflow.check(project)
+    assert checked["status"] == "passed" and note not in checked["next"]
+    assert note in summary(checked) and "核验前交接" in summary(checked)
+    assert checked["handoff"]["next"] == note
+    updated = workflow.handoff(project, "auto", next_step="对照实际安装结果")
+    assert "对照实际安装结果" in updated["next"]

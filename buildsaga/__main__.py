@@ -226,6 +226,8 @@ def summary(data, *, show_review=False):
             lines.append("核验阻塞  " + handoff["block"])
         if handoff["learn"]:
             lines.append("学习记录  " + handoff["learn"])
+        if data.get("prior_step"):
+            lines.append("核验前交接（请核对是否仍需处理）  " + data["prior_step"])
     if data.get("changed"):
         lines.append("变更  " + "、".join(data["changed"]))
     if data.get("run_id"):

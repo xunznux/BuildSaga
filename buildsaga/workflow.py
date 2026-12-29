@@ -291,7 +291,13 @@ def resume(root: Path, *, progress=False) -> dict:
             else:
                 action += "。重试时用 --hypothesis 说明新的修复依据"
         if status != "pending" and handover["next"] and not review["finished"]:
-            action = "可独立推进 " + handover["next"] + "。" + action
+            step = handover["next"]
+            if status == "passed" and handover["created"] <= run["started"] and not handover["block"]:
+                # Preserve the agreement, but a fix suggested before this pass may be done.
+                extra["prior_step"] = step
+            else:
+                end = " " if step.endswith(("。", "！", "？", ".", "!", "?")) else "。"
+                action = "可独立推进 " + step + end + action
         if linked and linked["superseded"] and status != "pending":
             newer = linked["latest"]
             decision = discovery.DECISIONS[newer["decision"]]
