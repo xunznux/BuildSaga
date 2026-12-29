@@ -34,7 +34,7 @@ buildsaga --json -C ./my-project resume
 
 ### 从计划到复盘
 
-在有效任务上运行 `buildsaga progress` 对照历次目标、修订原因、历史收尾、改进复验和当前有效的必测项。工程通过数只统计本次约定的条件。过期结果显示为历史线索。用 `history` 查每次运行。使用 Skill 时可从一个问题开始，[交付指南](../skills/buildsaga/references/delivery.md)说明如何识别假设、选取失败样本和组织交付。
+在有效任务上运行 `buildsaga progress` 对照历次目标、修订原因、历史收尾、改进复验和当前有效的必测项。工程通过数只统计本次约定的条件。过期结果显示为历史线索。用 `history` 查每次运行。按进度中的编号用 [`changes i2 i4`](discovery.md#回看为什么改了需求) 回查简报与验收变化。使用 Skill 时可从一个问题开始，[交付指南](../skills/buildsaga/references/delivery.md)说明如何识别假设、选取失败样本和组织交付。
 
 ```sh
 buildsaga handoff hybrid --reserve "导入页面" --until "用户确认交回页面" --next "检查解析器"
@@ -105,7 +105,7 @@ Use the project's pytest workflow for everyday debugging. Run `check` when you n
 
 ### Plan, execute and review
 
-For an active task, use `buildsaga progress` to compare goals, revision reasons, historical sign-offs, follow-up decisions and current required checks. Stale passes count only as historical evidence. Use `history` for individual attempts. The [skill delivery guide](../skills/buildsaga/references/delivery.md) covers scoping a problem, identifying assumptions and testing counterexamples.
+For an active task, use `buildsaga progress` to compare goals, revision reasons, historical sign-offs, follow-up decisions and current required checks. Stale passes count only as historical evidence. Use `history` for individual attempts. Follow the IDs shown in progress with [`changes i2 i4`](discovery.md#trace-a-change-in-requirements) to review changed decisions and requirements. The [skill delivery guide](../skills/buildsaga/references/delivery.md) covers scoping a problem, identifying assumptions and testing counterexamples.
 
 ```sh
 buildsaga handoff hybrid --reserve "Import page" --until "Editor returns the page" --next "Check parser"

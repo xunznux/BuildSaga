@@ -26,6 +26,28 @@ uv run --locked --extra test python examples/discovery.py
 
 第一版只比文件主名，错误地认为没有漏交。修正后保留相对目录，结果为 `['B/001']`。全交和未交两组都通过时，仍需检查只交其中一场。加 `--json` 可核对原始想法、简报、计划和两次结果。重放只证明示例行为，实际节约多少时间还需用户试用。
 
+### 回看为什么改了需求
+
+同一张照片要交网页版和归档版。旧方案只查原名，网页版到了就会显示齐全。先暂停按序号猜名字，拿到独立约定的完整输出清单后，再增加一条验收要求。用下面的命令在临时工程重放整个过程。
+
+```sh
+uv run --locked --extra test python examples/discovery.py --revision
+```
+
+[导出手册](https://docs.darktable.org/usermanual/5.8/en/module-reference/utility-modules/shared/export/)说明一个选片可以有多个输出。演示使用预写的资料摘要和合成清单，离线运行，不访问导出软件。约定名称唯一且完整，只交 `A/001.JPG` 时，R1、R2 仍通过，R3 失败。改按预期名称逐个核对，缺少的归档版为 `archive/1001.JPG`。缺少可靠清单时应先问清对应关系。名称齐全也不能证明内容正确或客户已签收。
+
+在自己的工作树里，按实际编号运行以下只读命令。演示结束会清理临时项目，加 `--json` 可一次看到 `revision.changes` 和前后结果。
+
+```sh
+buildsaga progress
+buildsaga changes i2 i4
+buildsaga --json changes i2
+```
+
+- `changes` 比较同一想法的两版。省略末版时取该想法的最新版本。逐版列出决定、理由、下一步和依据变化，再对照首尾范围和验收要求。可从 `brief i2` 查起点的完整依据。中间版本的完整要求用对应编号回查。
+- 按要求编号比较操作、预期和反例。未列出只表示该版没有写。依据按完整内容比较，改写视为移出和列入，曾在本次范围出现的同一条依据可重新列入。程序不判断来源真假或因果。
+- `progress` 分开显示已纳入计划的修订和最新提案。新要求或改过的要求如果只沿用上版工程计划已有的必测标识，会提醒你检查断言。同名用例可能已经修改，新标识也可能只测旧行为。用反例验证，查看总数旁的基线版本。
+
 ### 接续一个想法
 
 Skill 负责撰写和判断，命令行负责记录和核对。CLI 不会自行联网或生成调研结论。以下是 [安装后](usage.md#中文) 的可选操作。持久保存需要本地 Git 工作树，写简报时无需 pytest 或测试文件。**首次写入想法会升级本地记录库至 v4，旧客户端无法打开。** 先备份重要的 `.buildsaga/local/`。旧客户端有未完核验时，需等结果写回，或先核对中断现场再处理。只读操作不会升级。简报保存在 Git 忽略的本地 SQLite 中，历史记录可读，未加密。只写脱敏内容。
@@ -109,3 +131,25 @@ buildsaga -C ../photo-project progress
 ```
 
 `check` still runs the full suite. Review the mapped results, overall status and assertion quality separately. Workspace edits mark old results stale. New brief revisions leave the current plan intact. To follow a newer revision of the same idea, use `revise --brief i3 --reason 'What changed'` with the full mapping and keep earlier required tests. Ordinary engineering revisions preserve the original baseline. Each worktree supports one active engineering task.
+
+### Trace a change in requirements
+
+One shot needs both a web copy and an archive copy. The old rule finds the web copy and stops. Pause automatic matching until an independent list specifies both expected names. Replay the change in a temporary project.
+
+```sh
+uv run --locked --extra test python examples/discovery.py --revision --json
+```
+
+The [export manual](https://docs.darktable.org/usermanual/5.8/en/module-reference/utility-modules/shared/export/) documents multiple outputs for one selection. The example replays a prepared observation offline using unique, complete expected names and synthetic lists. With only `A/001.JPG` present, R1 and R2 still pass while R3 fails. Checking each expected output identifies the missing `archive/1001.JPG`. Confirm the mapping first if no reliable list exists. Names alone cannot establish correct content or receipt.
+
+Inspect `revision.changes` and the before/after checks in the output. The demo removes its worktree. In your own project, use your actual IDs with these read-only commands.
+
+```sh
+buildsaga progress
+buildsaga changes i2 i4
+buildsaga --json changes i2
+```
+
+- Compare two revisions of one idea in chronological order. Omit the end ID for the latest revision of that idea. Follow decisions, reasons, next steps and evidence changes through each revision, then compare scope and requirements at the endpoints. Use `brief i2` for starting evidence and `brief` with an intermediate ID for its full requirements.
+- Requirements match by ID and compare action, expectation and counterexample. Omission means only that a revision leaves the item out. Evidence matches all fields. Rewording removes and adds an entry. Identical records can reappear within the range. The tool cannot establish truth or causality.
+- `progress` separates adopted changes from pending proposals. A new or modified requirement mapped entirely to previously required test IDs prompts an assertion review. The same ID may have new assertions and a new ID may still exercise old behavior. Check the baseline beside the pass count and try a counterexample.
