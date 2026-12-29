@@ -4,7 +4,7 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 import sys
 
-from . import store
+from . import closing, store
 from .evidence import run_pytest, validate_nodeid
 from .workspace import changes, snapshot
 
@@ -43,6 +43,12 @@ def _plan(db):
 def make_plan(root, goal, required, source, reason=None):
     baseline = _snapshot(root, required)
     with store.database(root, write=True, create=reason is None) as db:
+        current = store.current(db)
+        if current and reason is None:
+            stage = current["stage"]
+            runs = store.attempts(db, stage)
+            if not runs or not closing.inspect_review(root, db, stage, runs[-1]["run_id"])["finished"]:
+                raise ValueError("已有未收尾任务，请先 resume，需求变动使用 revise")
         store.plan(db, goal, required, baseline, source=source, reason=reason)
     return resume(root)
 
@@ -103,6 +109,12 @@ def resume(root: Path) -> dict:
         live = _snapshot(root, plan["required"])
         status, action, changed = _status(plan, run, live)
         result = (run and run["result"]) or {}
+        run_id = run["run_id"] if run else None
+        review = closing.inspect_review(root, db, plan["stage"], run_id)
+        followups = closing.pending(db)
+        if status == "passed":
+            action = ("本阶段已收尾，可用 plan 建立下一项任务" if review["finished"]
+                      else "核实需求覆盖和反例，运行 review 完成复盘与图文稿")
         retry = _retry(db, plan["task"], live)
         if status != "pending" and retry["failures"]:
             if retry["paused"]:
@@ -114,7 +126,7 @@ def resume(root: Path) -> dict:
             "reason": plan["reason"], "required": plan["required"],
             "status": status, "next": action, "changed": changed, "retry": retry,
             "head": live["head"], "branch": live["branch"], "runtime": live["runtime"],
-            "run_id": run["run_id"] if run else None,
+            "run_id": run_id, "review": review, "followups": followups,
             "started": run["started"] if run else None, "ended": run["ended"] if run else None,
             "tested_head": run["snapshot"]["head"] if run else None,
             "cases": result.get("cases", {}), "exit_code": result.get("exit_code"),
@@ -155,4 +167,20 @@ def resolve(root: Path, run_id: str, observation: str) -> dict:
             "passed": False, "exit_code": None, "cases": {},
             "reason": "中断已核对，请决定是否重验。记录为 " + store.note(observation),
         })
+    return resume(root)
+
+
+def review(root, *, finish=False):
+    with store.database(root, write=True) as db:
+        plan = _plan(db)
+        stage = plan["stage"]
+        runs = store.attempts(db, stage)
+        run = runs[-1] if runs else None
+        run_id = run["run_id"] if run else None
+        report = closing.inspect_review(root, db, stage, run_id, create=True)
+        if finish:
+            state, _, _ = _status(plan, run, _snapshot(root, plan["required"]))
+            if state != "passed":
+                raise ValueError("收尾需要当前修订的有效工程检查，请先 resume")
+            closing.finish(db, stage, run_id, report)
     return resume(root)

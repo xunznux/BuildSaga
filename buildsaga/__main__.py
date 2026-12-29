@@ -6,7 +6,7 @@ from pathlib import Path
 import sqlite3
 import sys
 
-from . import store, workflow
+from . import closing, store, workflow
 from .workspace import find_root
 
 
@@ -33,6 +33,12 @@ def parser():
     resolve = commands.add_parser("resolve", help="确认执行已停止，记录中断现场，不重跑")
     resolve.add_argument("run_id")
     resolve.add_argument("--note", required=True, help="副作用核对结果")
+    review = commands.add_parser("review", help="准备复盘目录，检查当前稿件与证据")
+    review.add_argument("--finish", action="store_true", help="在检查和审读通过后确认收尾")
+    revisit = commands.add_parser("revisit", help="记录对之前阶段改进的复验结论")
+    revisit.add_argument("stage", help="原阶段，如 t1-r1")
+    revisit.add_argument("outcome", choices=["kept", "reverted", "deferred"])
+    revisit.add_argument("--evidence", required=True, help="实测结果或延期原因")
     return cli
 
 
@@ -47,6 +53,11 @@ def dispatch(args):
         return workflow.make_plan(root, args.goal, args.require, args.source, getattr(args, "reason", None))
     if args.command == "resolve":
         return workflow.resolve(root, args.run_id, args.note)
+    if args.command == "review":
+        return workflow.review(root, finish=args.finish)
+    if args.command == "revisit":
+        closing.revisit(root, args.stage, args.outcome, args.evidence)
+        return workflow.resume(root)
     return workflow.check(root, hypothesis=args.hypothesis, reopen=args.reopen)
 
 
@@ -57,7 +68,7 @@ _LABELS = {
 }
 
 
-def summary(data):
+def summary(data, *, show_review=False):
     lines = [f"{data.get('stage', '')}  {_LABELS[data['status']]}  {data.get('goal', '')}".strip()]
     if data.get("changed"):
         lines.append("变更  " + "、".join(data["changed"]))
@@ -65,9 +76,22 @@ def summary(data):
         lines.append("运行  " + data["run_id"])
     for item in data.get("required", []):
         state = data["cases"].get(item, "unverified")
+        if data["status"] == "stale":
+            state = f"过期 ({state})"
         lines.append(f"  {state:12} {item}")
     if data.get("observation") and data["observation"] != data["next"]:
         lines.append("上次  " + data["observation"])
+    if report := data.get("review"):
+        lines.append("复盘与图文  " + ("已收尾" if report["finished"] else "待完成"))
+        if show_review:
+            lines.append("目录  " + report["path"])
+            if report["article_digest"]:
+                lines.append("article_digest  " + report["article_digest"])
+            lines.extend(f"  · {gap}" for gap in report["gaps"])
+    for item in data.get("followups", []):
+        lines.append(f"待复验 {item['stage']}  {item['follow_up']}")
+        if item["evidence"]:
+            lines.append("上次延期  " + item["evidence"])
     lines.append("下一步  " + data["next"])
     return "\n".join(lines)
 
@@ -91,7 +115,9 @@ def main(argv=None):
     if args.json or args.command == "history":
         print(json.dumps(data, ensure_ascii=False, indent=None if args.json else 2))
     else:
-        print(summary(data))
+        print(summary(data, show_review=args.command == "review"))
+    if args.command == "review" and args.finish:
+        return int(not data["review"]["finished"])
     return int(args.command == "check" and data["status"] != "passed")
 
 

@@ -163,3 +163,73 @@ def test_linked_paths_refused(tmp_path, draft):
     (tmp_path / "reviews/other").symlink_to(draft)
     with pytest.raises(ValueError):
         review_dir(tmp_path, "other", create=True)
+
+
+def test_review_survives_new_sessions_and_rechecks_edits(tmp_path):
+    import subprocess
+    from buildsaga import closing, store, workflow
+
+    project = tmp_path.resolve()
+    subprocess.run(["git", "init", "-q"], check=True, cwd=project)
+    tests = project / "test_app.py"
+    tests.write_text("def test_keep(): assert True\n")
+    required = ["test_app.py::test_keep"]
+    workflow.make_plan(project, "核对账单", required, "原需求")
+    checked = workflow.check(project)
+    initial = workflow.review(project)
+    assert not initial["review"]["complete"]
+    path = project / initial["review"]["path"]
+    (path / "assets").mkdir()
+    (path / "assets/flow.svg").write_text(SVG)
+    (path / "assets/data.png").write_bytes(png())
+    article = path / "article.md"
+    article.write_text(ARTICLE, encoding="utf-8")
+    digest = workflow.review(project)["review"]["article_digest"]
+    assert digest
+    assert not workflow.review(project, finish=True)["review"]["finished"]
+    assert article.read_text(encoding="utf-8") == ARTICLE
+
+    review = path / "review.md"
+    review.write_text(RETRO.format(run=checked["run_id"], digest=digest), encoding="utf-8")
+    for _ in range(2):
+        finished = workflow.review(project, finish=True)
+        assert finished["review"]["finished"]
+    assert "反例" in finished["followups"][0]["follow_up"]
+
+    article.write_text(ARTICLE + "人工修订\n", encoding="utf-8")
+    assert not workflow.resume(project)["review"]["finished"]
+    with pytest.raises(ValueError, match="收尾"):
+        workflow.make_plan(project, "新任务", required, "新目标")
+    assert workflow.resume(project)["status"] == "passed"
+    assert article.read_text(encoding="utf-8").endswith("人工修订\n")
+    # Restoring exactly the reviewed content restores the sign-off.
+    article.write_text(ARTICLE, encoding="utf-8")
+    new = workflow.make_plan(project, "检查重复写入", required, "上次复盘")
+    assert new["stage"] == "t2-r1" and new["followups"] == finished["followups"]
+    for _ in range(2):
+        closing.revisit(project, STAGE, "deferred", "没有新样本")
+    assert workflow.resume(project)["followups"][0]["outcome"] == "deferred"
+    closing.revisit(project, STAGE, "kept", "重复输入被成功识别")
+    assert workflow.resume(project)["followups"] == []
+    with store.database(project) as db:
+        records = store.history(db)
+        assert len(records["followups"]) == 2
+        assert len(records["reviews"]) == 1
+    assert not subprocess.check_output(["git", "ls-files", "--others", "--exclude-standard",
+                                        "--", ".buildsaga"], cwd=project)
+
+
+def test_cannot_finish_with_outdated_evidence(tmp_path):
+    import subprocess
+    from buildsaga import workflow
+
+    project = tmp_path.resolve()
+    subprocess.run(["git", "init", "-q"], check=True, cwd=project)
+    test = project / "test_app.py"
+    test.write_text("def test_ok(): pass\n")
+    workflow.make_plan(project, "核对账单", ["test_app.py::test_ok"], "原需求")
+    workflow.check(project)
+    test.write_text("def test_ok(): assert False\n")
+    with pytest.raises(ValueError, match="工程检查"):
+        workflow.review(project, finish=True)
+    assert not workflow.resume(project)["review"]["finished"]
