@@ -71,7 +71,7 @@ def database(root: Path, *, write=False, create=False):
         if fresh:
             db.executescript("BEGIN IMMEDIATE;\n" + _SCHEMA + "\nCOMMIT;")
         if (db.execute("PRAGMA application_id").fetchone()[0] != 1112752455
-                or db.execute("PRAGMA user_version").fetchone()[0] not in (1, 2)):
+                or db.execute("PRAGMA user_version").fetchone()[0] not in (1, 2, 3)):
             raise ValueError("记录库来源或版本不匹配，已保留原文件")
         with db:
             db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
@@ -80,7 +80,7 @@ def database(root: Path, *, write=False, create=False):
 
 def decode(row):
     data = dict(row)
-    for key in ("required", "baseline", "snapshot", "result"):
+    for key in ("required", "baseline", "snapshot", "result", "binding"):
         if data.get(key) is not None:
             data[key] = json.loads(data[key])
     return data
@@ -113,7 +113,7 @@ def timeline(db):
 
 
 def current_handoff(db, task: int) -> dict:
-    if db.execute("PRAGMA user_version").fetchone()[0] == 2:
+    if db.execute("PRAGMA user_version").fetchone()[0] >= 2:
         row = db.execute("""
             SELECT h.* FROM handoffs h JOIN plans p USING(stage)
             WHERE p.task=? ORDER BY h.rowid DESC LIMIT 1
@@ -124,7 +124,7 @@ def current_handoff(db, task: int) -> dict:
                 handback="", unblock="")
 
 
-def save_handoff(db, stage, state):
+def _ensure_handoffs(db):
     # Upgrade on first use, atomically with the record. An old client must
     # reject this store rather than overlook a pending human handback.
     if db.execute("PRAGMA user_version").fetchone()[0] == 1:
@@ -135,15 +135,40 @@ def save_handoff(db, stage, state):
             handback TEXT NOT NULL, unblock TEXT NOT NULL
         )""")
         db.execute("PRAGMA user_version=2")
+
+
+def save_handoff(db, stage, state):
+    _ensure_handoffs(db)
     db.execute("""INSERT INTO handoffs VALUES (
         :stage, :created, :mode, :reserve, :until, :block, :next, :learn, :handback, :unblock
     )""", {**state, "stage": stage, "created": now()})
 
 
+def save_lesson(db, stage, binding):
+    _ensure_handoffs(db)
+    if db.execute("PRAGMA user_version").fetchone()[0] == 2:
+        db.execute("""CREATE TABLE lessons (
+            stage TEXT PRIMARY KEY REFERENCES plans(stage), created TEXT NOT NULL,
+            binding TEXT NOT NULL
+        )""")
+        db.execute("PRAGMA user_version=3")
+    db.execute("INSERT INTO lessons VALUES (?,?,?)", (stage, now(), json.dumps(binding)))
+
+
+def lesson(db, task):
+    if db.execute("PRAGMA user_version").fetchone()[0] < 3:
+        return None
+    row = db.execute("""
+        SELECT l.* FROM lessons l JOIN plans p USING(stage)
+        WHERE p.task=? ORDER BY l.rowid DESC LIMIT 1
+    """, (task,)).fetchone()
+    return decode(row) if row else None
+
+
 def history(db) -> dict:
     if db is None:
-        return {"plans": [], "runs": [], "reviews": [], "followups": [], "handoffs": []}
-    has_handoffs = db.execute("PRAGMA user_version").fetchone()[0] == 2
+        return {"plans": [], "runs": [], "reviews": [], "followups": [], "handoffs": [], "lessons": []}
+    version = db.execute("PRAGMA user_version").fetchone()[0]
     # Do not export the potentially large map of private worktree filenames.
     return {
         "plans": [decode(r) for r in db.execute(
@@ -153,7 +178,9 @@ def history(db) -> dict:
         "reviews": [dict(r) for r in db.execute("SELECT * FROM reviews ORDER BY rowid")],
         "followups": [dict(r) for r in db.execute("SELECT * FROM followups ORDER BY rowid")],
         "handoffs": [dict(r) for r in db.execute("SELECT * FROM handoffs ORDER BY rowid")]
-        if has_handoffs else [],
+        if version >= 2 else [],
+        "lessons": [decode(r) for r in db.execute("SELECT * FROM lessons ORDER BY rowid")]
+        if version >= 3 else [],
     }
 
 

@@ -4,7 +4,7 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 import sys
 
-from . import closing, store
+from . import closing, lessons, store
 from .evidence import run_pytest, validate_nodeid
 from .workspace import changes, snapshot
 
@@ -194,6 +194,7 @@ def resume(root: Path, *, progress=False) -> dict:
             extra["verified"] = sum(result["cases"].get(key) == "passed" for key in plan["required"])
         return {
             **extra,
+            "lesson": lessons.observation(db, plan, runs, status),
             "handoff": handover,
             "stage": plan["stage"], "goal": plan["goal"], "source": plan["source"],
             "reason": plan["reason"], "required": plan["required"],

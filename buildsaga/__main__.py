@@ -6,7 +6,7 @@ from pathlib import Path
 import sqlite3
 import sys
 
-from . import closing, store, workflow
+from . import closing, lessons, store, workflow
 from .workspace import find_root
 
 
@@ -49,11 +49,30 @@ def parser():
     revisit.add_argument("stage", help="原阶段，如 t1-r1")
     revisit.add_argument("outcome", choices=["kept", "reverted", "deferred"])
     revisit.add_argument("--evidence", required=True, help="实测结果或延期原因")
+    lesson = commands.add_parser("lesson", help="从已收尾阶段提取一条脱敏检查方法，输出 JSON")
+    lesson.add_argument("stage")
+    lesson.add_argument("--case", required=True, help="已通过的来源必测项")
+    lesson.add_argument("--method", required=True, help="可复用的方法")
+    lesson.add_argument("--boundary", required=True, help="不能直接迁移的条件")
+    lesson.add_argument("--counterexample", required=True, help="能推翻判断的反例")
+    adopt = commands.add_parser("adopt", help="从标准输入读取一条 JSON，绑定到本轮验证")
+    adopt.add_argument("--require", required=True, help="目标项目中的必测项")
+    adopt.add_argument("--implementation", action="append", required=True,
+                       help="本次对照允许修改的 Python 实现文件，可重复指定")
+    adopt.add_argument("--adapt", required=True, help="对照本项目业务的调整")
     return cli
 
 
 def dispatch(args):
     root = find_root(args.directory)
+    if args.command == "lesson":
+        return lessons.export(root, args.stage, args.case, args.method, args.boundary, args.counterexample)
+    if args.command == "adopt":
+        if sys.stdin.isatty():
+            raise ValueError("请从管道或重定向提供经验条目")
+        lessons.adopt(root, sys.stdin.buffer.read(lessons.MAX_BYTES + 1), args.require, args.adapt,
+                      args.implementation)
+        return workflow.resume(root)
     if args.command == "history":
         with store.database(root) as db:
             return store.history(db)
@@ -94,6 +113,16 @@ def summary(data, *, show_review=False):
                 lines.append("    历史收尾  " + item["reviewed_run_id"])
             if item["outcome"]:
                 lines.append(f"    复验  {item['outcome']}  {item['evidence']}")
+    if lesson := data.get("lesson"):
+        labels = {"candidate": "待验证", "failed": "发现失败", "paired": "已有前后对照，需复核",
+                  "stale": "需要重验"}
+        lines.append("经验 " + lesson["id"][:12] + "  " + labels[lesson["state"]])
+        lines.append("  实现范围  " + "、".join(lesson["implementation"]))
+        for label, key in [("方法", "method"), ("边界", "boundary"), ("反例", "counterexample"),
+                           ("调整", "adapt"), ("用例", "required"), ("失败", "failed_run"),
+                           ("通过", "passed_run")]:
+            if lesson[key]:
+                lines.append(f"  {label}  {lesson[key]}")
     if handoff := data.get("handoff"):
         lines.append("分工  " + handoff["mode"])
         if handoff["reserve"]:
@@ -144,7 +173,7 @@ def main(argv=None):
         else:
             print(f"BuildSaga · {error}", file=sys.stderr)
         return 2
-    if args.json or args.command == "history":
+    if args.json or args.command in ("history", "lesson"):
         print(json.dumps(data, ensure_ascii=False, indent=None if args.json else 2))
     else:
         print(summary(data, show_review=args.command == "review"))
