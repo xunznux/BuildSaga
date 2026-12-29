@@ -1,0 +1,165 @@
+import struct
+import zlib
+
+import pytest
+
+from buildsaga.review import check_review, review_dir
+
+
+STAGE = "t1-r1"
+RUN = "0123456789abcdef" * 2
+ARTICLE = """# 为什么还要看原账单？
+
+## 项目图解
+
+账本只剩两笔，看不到缺失的第三笔。拿原单核对才知道少了哪一笔。
+
+![从三笔变成两笔](assets/flow.svg)
+
+[核对的实现](#技术讲解)
+
+## 技术讲解
+
+把输入中的 C 拿掉再跑，查重没有比较原始清单，所以两项检查仍然通过。
+
+![输入有三项而输出只有两项](assets/data.png)
+
+[回到原单核对](#项目图解)
+"""
+RETRO = """## 保留
+保留查重，可以定位重复写入。
+## 纠偏
+把完整性检查补到验收条件里。
+## 证据
+{run}
+缺 C 时只有新加的第三项检查会失败。
+## 下一步
+负责人是测试工程师，复验时机是下次导入。用重复入账作反例，若漏检则回退。
+## 审读
+{digest}
+AI 通过
+图解交代了核对原单的代价，技术部分核对了编号，没有验证金额。
+"""
+SVG = '<svg xmlns="http://www.w3.org/2000/svg"><text y="12">A B C</text></svg>'
+
+
+def png():
+    def chunk(tag, data):
+        return (struct.pack(">I", len(data)) + tag + data
+                + struct.pack(">I", zlib.crc32(tag + data)))
+
+    return (b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", struct.pack(">IIBBBBB", 2, 1, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(b"\x00\xff\x00\x00\x00\x00\xff"))
+            + chunk(b"IEND", b""))
+
+
+def inspect_stage(local):
+    return check_review(local, STAGE, evidence=RUN)
+
+
+@pytest.fixture
+def draft(tmp_path):
+    base = review_dir(tmp_path, STAGE, create=True)
+    (base / "assets").mkdir()
+    (base / "assets/data.png").write_bytes(png())
+    (base / "assets/flow.svg").write_text(SVG)
+    (base / "article.md").write_text(ARTICLE)
+    first = inspect_stage(tmp_path)
+    assert first["article_digest"] and not first["complete"]
+    (base / "review.md").write_text(RETRO.format(run=RUN, digest=first["article_digest"]))
+    return base
+
+
+def test_missing_stage_read_only_and_no_overwrite(tmp_path):
+    assert not inspect_stage(tmp_path)["complete"]
+    assert not list(tmp_path.iterdir())
+    base = review_dir(tmp_path, STAGE, create=True)
+    assert list(base.iterdir()) == []
+    (base / "article.md").write_text("人工整理的原稿")
+    for _ in range(2):
+        review_dir(tmp_path, STAGE, create=True)
+        assert not inspect_stage(tmp_path)["complete"]
+    assert (base / "article.md").read_text() == "人工整理的原稿"
+
+
+def test_check_is_repeatable_and_bound_to_run(tmp_path, draft):
+    result = inspect_stage(tmp_path)
+    assert result["complete"] and not result["gaps"]
+    assert result["path"] == ".buildsaga/local/reviews/t1-r1"
+    assert "重复入账" in result["follow_up"]
+    assert result == inspect_stage(tmp_path)
+    stale = check_review(tmp_path, STAGE, evidence="new")
+    assert not stale["complete"] and not stale["follow_up"]
+    retro = draft / "review.md"
+    retro.write_text(retro.read_text().replace("查重", "重复检查"))
+    assert inspect_stage(tmp_path)["digest"] != result["digest"]
+
+
+@pytest.mark.parametrize("name", ["article.md", "assets/flow.svg"])
+def test_changed_article_requires_fresh_review(tmp_path, draft, name):
+    original = inspect_stage(tmp_path)
+    file = draft / name
+    file.write_text(file.read_text() + "\n")
+    result = inspect_stage(tmp_path)
+    assert result["article_digest"] != original["article_digest"]
+    assert not result["complete"] and any("审读" in gap for gap in result["gaps"])
+
+
+@pytest.mark.parametrize("old,new", [
+    ("## 技术讲解", "### 技术讲解"),
+    ("## 项目图解", "```md\n## 项目图解\n```"),
+    ("#技术讲解)", "#项目图解)"),
+    ("从三笔变成两笔", ""),
+    ("assets/flow.svg", "../flow.svg"),
+    ("assets/flow.svg", "https://example.org/flow.svg"),
+    ("账本只剩两笔", "BUILDSAGA_PRIVATE_CANARY"),
+    ("账本只剩两笔", "/Users/synthetic/example"),
+    ("拿原单核对才知道少了哪一笔。", "<script>alert(1)</script>"),
+])
+def test_incomplete_or_unsafe_draft(tmp_path, draft, old, new):
+    (draft / "article.md").write_text(ARTICLE.replace(old, new))
+    result = inspect_stage(tmp_path)
+    assert not result["complete"] and not result["article_digest"]
+
+
+@pytest.mark.parametrize("bad", [
+    "", "<svg/>", "bad", SVG.replace("<text", '<text onclick="f()"'),
+    SVG.replace("</svg>", "<script>alert(1)</script></svg>"),
+    SVG.replace("</svg>", '<image href="file:///private/image" /></svg>'),
+])
+def test_invalid_svg(tmp_path, draft, bad):
+    (draft / "assets/flow.svg").write_text(bad)
+    assert not inspect_stage(tmp_path)["article_digest"]
+
+
+@pytest.mark.parametrize("bad", [b"", b"not a png", png()[:-4], png().replace(b"IDAT", b"XXXX")])
+def test_invalid_png(tmp_path, draft, bad):
+    (draft / "assets/data.png").write_bytes(bad)
+    assert not inspect_stage(tmp_path)["article_digest"]
+
+
+@pytest.mark.parametrize("old,new", [
+    ("AI 通过", "AI 未通过"),
+    ("复验时机", "时间"),
+    ("保留查重，可以定位重复写入。", "TODO"),
+    (RUN, ""),
+    ("负责人", "BUILDSAGA_PRIVATE_CANARY"),
+])
+def test_review_requires_evidence_followup_and_explicit_readthrough(tmp_path, draft, old, new):
+    file = draft / "review.md"
+    file.write_text(file.read_text().replace(old, new))
+    result = inspect_stage(tmp_path)
+    assert not result["complete"] and not result["follow_up"]
+
+
+def test_linked_paths_refused(tmp_path, draft):
+    file = draft / "assets/flow.svg"
+    file.rename(tmp_path / "outside")
+    file.symlink_to(tmp_path / "outside")
+    assert not inspect_stage(tmp_path)["article_digest"]
+    with pytest.raises(ValueError):
+        review_dir(tmp_path, "../outside", create=True)
+    (tmp_path / "reviews/other").symlink_to(draft)
+    with pytest.raises(ValueError):
+        review_dir(tmp_path, "other", create=True)
