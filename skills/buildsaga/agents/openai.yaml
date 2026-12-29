@@ -1,0 +1,4 @@
+interface:
+  display_name: "BuildSaga · 造物志"
+  short_description: "接续上次研发任务，核对工作区和测试证据，完成阶段复盘与图文讲解"
+  default_prompt: "使用 $buildsaga 接手当前项目，核对上次结果与我的改动，继续尚未验证的任务。"
