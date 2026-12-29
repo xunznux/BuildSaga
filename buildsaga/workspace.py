@@ -121,22 +121,22 @@ def snapshot(root: Path, *, include=()) -> dict:
     head = _head(root)
     ref = _git(root, "symbolic-ref", "--quiet", "--short", "HEAD", optional=True)
     index = {}
-    staged = _git(root, "ls-files", "-z", "--stage")
-    for entry in os.fsdecode(staged).split("\0"):
+    # -t distinguishes new paths from stage records even for names with tabs.
+    listing = _git(root, "ls-files", "-z", "-t", "--stage", "--others", "--exclude-standard")
+    for entry in os.fsdecode(listing).split("\0"):
         if not entry:
             continue
-        identity, path = entry.split("\t", 1)
-        if identity.startswith("160000 ") or not identity.endswith(" 0"):
-            raise ValueError("存在子模块或未解决的合并冲突，无法可靠核验")
-        if not _private(path):
-            index[path] = identity
-
-    others = _git(root, "ls-files", "-z", "--others", "--exclude-standard")
-    for path in os.fsdecode(others).split("\0"):
-        if path and not _private(path):
+        tag, _, record = entry.partition(" ")
+        if tag == "?":
+            identity, path = None, record
             if path.endswith("/"):
                 raise ValueError("存在未跟踪的嵌套仓库，无法可靠核验")
-            index[path] = None
+        else:
+            identity, path = record.split("\t", 1)
+            if tag not in ("H", "S") or identity.startswith("160000 ") or not identity.endswith(" 0"):
+                raise ValueError("存在子模块或未解决的合并冲突，无法可靠核验")
+        if not _private(path):
+            index[path] = identity
     # Explicitly required tests can live under ignored paths. A missing file
     # must also be represented, so creating it invalidates previous evidence.
     for name in include:

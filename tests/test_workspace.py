@@ -178,3 +178,52 @@ def test_tracked_directory_replaced_by_link_does_not_read_outside(repo):
     assert "src/file" in changes(before, after)
     (outside / "file").write_text("changed outside")
     assert snapshot(repo) == after
+
+
+def test_snapshot_lists_tracked_and_new_files_together(repo, monkeypatch):
+    from buildsaga import workspace
+
+    # A new filename can look exactly like the stage metadata of a tracked file.
+    unusual = "H 100644 " + "0" * 40 + " 0\tother\nfile"
+    (repo / unusual).write_text("draft")
+    (repo / "tracked").write_text("original")
+    git(repo, "add", "tracked")
+    (repo / ".gitignore").write_text("tracked\ncache\n")
+    (repo / "cache").write_text("ignored")
+    calls = []
+    original = workspace._git
+
+    def counted(root, *args, **kwargs):
+        if args[0] == "ls-files":
+            calls.append(args)
+        return original(root, *args, **kwargs)
+
+    monkeypatch.setattr(workspace, "_git", counted)
+    files = snapshot(repo)["files"]
+    assert set(files) == {".gitignore", "tracked", unusual}
+    assert files["tracked"]["index"] == git(repo, "ls-files", "--stage").decode().split("\t")[0]
+    assert files[unusual]["index"] is None
+    assert len(calls) == 1
+
+
+def test_snapshot_refuses_untracked_nested_repository(repo):
+    child = repo / "nested"
+    child.mkdir()
+    git(child, "init", "-q")
+    with pytest.raises(ValueError, match="嵌套"):
+        snapshot(repo)
+
+
+def test_snapshot_preserves_skip_worktree_and_refuses_conflict(repo):
+    (repo / "ui").write_text("draft")
+    git(repo, "add", "ui")
+    before = snapshot(repo)
+    git(repo, "update-index", "--skip-worktree", "ui")
+    assert snapshot(repo) == before
+    git(repo, "update-index", "--no-skip-worktree", "ui")
+    oid = git(repo, "rev-parse", ":ui").decode().strip()
+    git(repo, "rm", "--cached", "-q", "ui")
+    subprocess.run(["git", "update-index", "--index-info"], cwd=repo, check=True,
+                   text=True, input=f"100644 {oid} 2\tui\n100644 {oid} 3\tui\n")
+    with pytest.raises(ValueError, match="合并冲突"):
+        snapshot(repo)
