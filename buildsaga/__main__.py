@@ -36,6 +36,8 @@ def parser():
         cmd.add_argument("goal", nargs="?", help="可验收的目标，使用 --brief 时省略")
         cmd.add_argument("--source", help="需求来源，不含私密内容")
         cmd.add_argument("--require", action="append", help="必测 pytest nodeid，可多次指定")
+        cmd.add_argument("--collect-file", action="append", metavar="PATH",
+                         help="触发全项目 pytest 导入和收集钩子。保存指定文件的用例标识（含参数），仅限可信项目与已脱敏标识，可重复")
         cmd.add_argument("--brief", help="以小试简报为基线，例如 i2")
         cmd.add_argument("--map", action="append", default=[], metavar="R1=NODEID",
                          help="将简报要求映射到 pytest 用例，可重复")
@@ -124,7 +126,7 @@ def dispatch(args):
     if args.command in ("plan", "revise"):
         source = args.source if args.source is not None or args.brief is not None else "用户要求"
         return workflow.make_plan(root, args.goal, args.require, source, getattr(args, "reason", None),
-                                  brief_id=args.brief, pairs=args.map)
+                                  brief_id=args.brief, pairs=args.map, collect_files=args.collect_file)
     if args.command == "handoff":
         return workflow.handoff(root, args.mode, reserve=args.reserve, until=args.until,
                                 handback=args.handback, learn=args.learn, block=args.block,

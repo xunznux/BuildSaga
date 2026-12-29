@@ -5,18 +5,19 @@ from pathlib import Path
 import sys
 
 from . import closing, discovery, lessons, store
-from .evidence import run_pytest, validate_nodeid
+from .evidence import collect_ids, run_pytest, validate_filename, validate_nodeid
 from .workspace import changes, snapshot
 
 
-def _snapshot(root: Path, required: list[str]) -> dict:
-    paths = set()
+def _snapshot(root: Path, required: list[str], files=()) -> dict:
+    paths = set(files)
     for nodeid in required:
         validate_nodeid(nodeid)
-        name = nodeid.split("::", 1)[0]
+        paths.add(nodeid.split("::", 1)[0])
+    for name in paths:
+        validate_filename(name)
         if name.startswith((".git/", ".buildsaga/")) or (root / name).resolve() != root / name:
             raise ValueError("必测文件必须是项目中的普通文件，不能使用链接或内部路径")
-        paths.add(name)
     state = snapshot(root, include=paths)
     try:
         pytest_version = version("pytest")
@@ -46,24 +47,70 @@ def _require_handover(db, task):
         raise ValueError("收尾前请先核对阻塞与人工交还条件，用 handoff 记录依据")
 
 
-def make_plan(root, goal, required, source, reason=None, *, brief_id=None, pairs=()):
+def _plan_target(root, db, reason):
+    current = store.current(db) if db is not None else None
+    if current and reason is None:
+        _require_handover(db, current["task"])
+        stage = current["stage"]
+        runs = store.attempts(db, stage)
+        if not runs or not closing.inspect_review(root, db, stage, runs[-1]["run_id"])["finished"]:
+            raise ValueError("已有未收尾任务，请先 resume，需求变动使用 revise")
+    return current
+
+
+def _collect(root, goal, required, source, reason, files):
+    """Check permission state before loading project hooks, without locking during pytest."""
+    for value in [goal, source, *files, *required]:
+        store.note(value)
+    if reason is not None:
+        store.note(reason)
+    with store.database(root) as db:
+        current = _plan_target(root, db, reason)
+        if current:
+            store.ensure_idle(db)
+            if store.current_handoff(db, current["task"])["block"]:
+                raise ValueError("整套核验仍有阻塞，请先 resume 核对条件")
+        elif reason is not None:
+            raise ValueError("没有可修订的计划")
+    before = _snapshot(root, required, files)
+    if not all((root / name).is_file() for name in files):
+        raise ValueError("指定的测试文件不存在，请核对从 Git 根目录起算的相对路径")
+    try:
+        collected = collect_ids(root, files)
+        for nodeid in collected:
+            store.note(nodeid)
+            validate_nodeid(nodeid)
+        required = [*required, *collected]
+        if len(set(required)) != len(required):
+            raise ValueError("必测标识重复，请核对文件和显式标识")
+    except ValueError as exc:
+        # Imports and collection hooks may have written files even on failure.
+        if _diff(before, _snapshot(root, required, files)):
+            raise ValueError(f"收集期间工作区发生变化，请先核对改动和副作用。{exc}") from exc
+        raise
+    baseline = _snapshot(root, required)
+    if _diff(before, baseline):
+        raise ValueError("收集期间工作区发生变化，请先核对改动，再建立计划")
+    return required, baseline, current
+
+
+def make_plan(root, goal, required, source, reason=None, *, brief_id=None, pairs=(), collect_files=None):
     if brief_id is not None:
-        if goal is not None or required or source is not None:
+        if goal is not None or required or source is not None or collect_files:
             raise ValueError("使用 --brief 时目标和来源取自简报，请只用 --map 指定验收用例")
         mapping = discovery.mappings(pairs)
         required = list(dict.fromkeys(node for nodes in mapping.values() for node in nodes))
-    elif pairs or not goal or not required:
-        raise ValueError("请提供目标和 --require，或使用 --brief 和 --map")
-    baseline = _snapshot(root, required)
+    elif pairs or not goal or not (required or collect_files):
+        raise ValueError("请提供目标和 --require 或 --collect-file，或使用 --brief 和 --map")
+    if collect_files:
+        required, baseline, previous = _collect(root, goal, required or [], source, reason, collect_files)
+    else:
+        baseline = _snapshot(root, required)
     missing = discovery.NO_BRIEF if brief_id is not None else "尚无计划，请先运行 plan"
     with store.database(root, write=True, create=reason is None and brief_id is None, missing=missing) as db:
-        current = store.current(db)
-        if current and reason is None:
-            _require_handover(db, current["task"])
-            stage = current["stage"]
-            runs = store.attempts(db, stage)
-            if not runs or not closing.inspect_review(root, db, stage, runs[-1]["run_id"])["finished"]:
-                raise ValueError("已有未收尾任务，请先 resume，需求变动使用 revise")
+        current = _plan_target(root, db, reason)
+        if collect_files and current != previous:
+            raise ValueError("收集期间计划发生变化，请先 resume 核对当前任务")
         if brief_id is not None:
             item = discovery.baseline(db, brief_id, mapping, current if reason is not None else None)
             goal, source = item["goal"], f"简报 {item['id']}"

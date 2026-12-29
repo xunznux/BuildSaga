@@ -7,6 +7,7 @@ tests and project hooks execute with the invoking user's permissions.
 from collections import Counter
 from hashlib import sha256
 from importlib.metadata import PackageNotFoundError, version
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -21,19 +22,27 @@ _MAX_REPORT = 16 * 1024 * 1024
 _OUTCOMES = {"failure": "failed", "error": "error", "skipped": "skipped"}
 
 
+def validate_filename(filename: str) -> None:
+    if (
+        not filename.isprintable()
+        or not filename.endswith(".py")
+        or ":" in filename
+        or "[" in filename
+        or "\\" in filename
+        or any(part in ("", ".", "..") for part in filename.split("/"))
+    ):
+        raise ValueError("请使用从 Git 根目录起算的相对 Python 测试文件路径")
+
+
 def validate_nodeid(nodeid: str) -> None:
     """Require a relative Python test path and an exact function or method ID."""
     if not isinstance(nodeid, str) or not nodeid.isprintable():
         raise ValueError("测试标识必须是可打印的文本")
     address, bracket, params = nodeid.partition("[")
     filename, *names = address.split("::")
+    validate_filename(filename)
     if (
-        not filename.endswith(".py")
-        or ":" in filename
-        or "\\" in filename
-        or any(part in ("", ".", "..") for part in filename.split("/"))
-        or not names
-        or not all(name.isidentifier() for name in names)
+        not names or not all(name.isidentifier() for name in names)
         or (bracket and not params.endswith("]"))
     ):
         raise ValueError("请提供完整的 pytest 标识，例如 tests/test_bill.py::test_retry")
@@ -42,9 +51,15 @@ def validate_nodeid(nodeid: str) -> None:
 class _Labels:
     """JUnit flattens directories and classes into a lossy dotted classname."""
 
+    def __init__(self):
+        self.collected = []
+
     def pytest_collection_finish(self, session):
         for item in session.items:
-            item.user_properties.append((_NODE_ID, item.nodeid))
+            if session.config.option.collectonly:
+                self.collected.append(item.nodeid)
+            else:
+                item.user_properties.append((_NODE_ID, item.nodeid))
 
 
 def _test_id(case: ET.Element) -> str:
@@ -105,6 +120,59 @@ def _parse_report(data: bytes, run: str, diagnostics=None) -> dict[str, str]:
     return observed
 
 
+def _invoke(root, scratch, options, timeout):
+    """Collect and check under the same interpreter, discovery rules and cache policy."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST_")}
+    env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
+    # -B alone can still read stale timestamp-based .pyc files.
+    command = [
+        sys.executable, "-IB", "-X", f"pycache_prefix={scratch / 'pycache'}",
+        str(Path(__file__).resolve()), *options,
+        "--rootdir=.", "--confcutdir=.", "-o", "addopts=",
+        "-o", f"cache_dir={scratch / 'pytest-cache'}", "-o", "junit_family=xunit2",
+        "-o", "xfail_strict=true", "-q", ".",
+    ]
+    return subprocess.run(
+        command, cwd=root, env=env, timeout=timeout, stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    ).returncode
+
+
+def collect_ids(root: Path, files: list[str]) -> list[str]:
+    """Resolve a fixed set of exact IDs. Collection is never a test verdict."""
+    try:
+        version("pytest")
+        with TemporaryDirectory(prefix="buildsaga-") as directory:
+            scratch = Path(directory)
+            report = scratch / "items.json"
+            code = _invoke(root, scratch, ["--buildsaga-items", str(report), "--collect-only"], 120)
+            if code == 5:
+                raise ValueError("pytest 未收集到用例，请核对文件名、测试环境与收集规则")
+            if code or report.is_symlink() or not report.is_file():
+                raise ValueError("pytest 收集失败，请在可信环境用 pytest --collect-only 检查导入和配置")
+            with report.open("rb") as stream:
+                data = stream.read(_MAX_REPORT + 1)
+    except PackageNotFoundError:
+        raise ValueError("当前 Python 环境缺少 pytest，请切换到项目测试环境") from None
+    except subprocess.TimeoutExpired:
+        raise ValueError("pytest 收集超时（120 秒），请先核对进程和现场") from None
+    except OSError:
+        raise ValueError("无法运行 pytest 或读取收集结果") from None
+    if len(data) > _MAX_REPORT:
+        raise ValueError("pytest 收集结果超过 16 MiB，请用 --require 指定用例")
+    try:
+        items = json.loads(data)
+    except (ValueError, RecursionError):
+        raise ValueError("pytest 收集结果无效") from None
+    if not isinstance(items, list) or not all(isinstance(item, str) for item in items):
+        raise ValueError("pytest 收集结果无效")
+    wanted = set(files)
+    selected = [item for item in items if item.partition("::")[0] in wanted]
+    if {item.partition("::")[0] for item in selected} != wanted:
+        raise ValueError("有指定文件未收集到用例，请核对路径、跳过条件和收集规则")
+    return selected
+
+
 def run_pytest(root: Path, required: list[str], diagnostics=None, *, timeout: int = 120) -> dict:
     """Run the whole project. Only persist the verdict, IDs and report digest."""
     result = {
@@ -128,26 +196,12 @@ def run_pytest(root: Path, required: list[str], diagnostics=None, *, timeout: in
         return dict(result, reason="请检查项目根目录和必测用例的相对路径")
 
     run = uuid4().hex
-    env = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST_")}
-    env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
     try:
         with TemporaryDirectory(prefix="buildsaga-") as directory:
             scratch = Path(directory)
             report = scratch / "junit.xml"
-            # -B prevents writes but can still load a stale timestamp-based .pyc.
-            # Isolate reads too, and retain pytest's cache fixture for this run.
-            command = [
-                sys.executable, "-IB", "-X", f"pycache_prefix={scratch / 'pycache'}",
-                str(Path(__file__).resolve()),
-                "--rootdir=.", "--confcutdir=.", "-o", "addopts=",
-                "-o", f"cache_dir={scratch / 'pytest-cache'}", "-o", "junit_family=xunit2",
-                "-o", f"junit_suite_name={run}", "-o", "xfail_strict=true",
-                f"--junitxml={report}", "-q", ".",
-            ]
-            exit_code = subprocess.run(
-                command, cwd=root, env=env, timeout=timeout, stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            ).returncode
+            options = ["-o", f"junit_suite_name={run}", f"--junitxml={report}"]
+            exit_code = _invoke(root, scratch, options, timeout)
             result["exit_code"] = exit_code
             if report.is_symlink() or not report.is_file():
                 return dict(result, reason="本次未生成 JUnit 报告，请检查 pytest 环境和配置")
@@ -185,4 +239,14 @@ if __name__ == "__main__":
 
     # Import pytest from the interpreter environment before enabling local imports.
     sys.path.insert(0, os.getcwd())
-    sys.exit(pytest.main(sys.argv[1:], plugins=[_Labels()]))
+    args = sys.argv[1:]
+    output = None
+    if args[:1] == ["--buildsaga-items"]:
+        output = Path(args[1])
+        args = args[2:]
+    labels = _Labels()
+    status = pytest.main(args, plugins=[labels])
+    if output and not status:
+        with output.open("x", encoding="utf-8") as stream:
+            json.dump(labels.collected, stream)
+    sys.exit(status)
