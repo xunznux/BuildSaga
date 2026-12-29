@@ -16,6 +16,19 @@ def inspect_review(root, db, stage, run_id, *, create=False):
     )
     if record and not report["finished"]:
         report["gaps"].append("上次收尾后运行或材料有变，需重新审读并确认")
+    if not report["finished"]:
+        # A deferral must be reconsidered in the next task. Revising the
+        # current task does not invalidate an already recorded explanation.
+        since = _task_start(db, stage)
+        for item in pending(db):
+            if item["stage"] == stage:
+                continue
+            if not db.execute(
+                "SELECT 1 FROM followups WHERE stage=? AND checked>=?",
+                (item["stage"], since),
+            ).fetchone():
+                report["complete"] = False
+                report["gaps"].append(f"请用 revisit {item['stage']} 记录复验结果或延期原因")
     return report
 
 
@@ -42,6 +55,13 @@ def pending(db):
     """)]
 
 
+def _task_start(db, stage):
+    return db.execute(
+        "SELECT created FROM plans WHERE task=(SELECT task FROM plans WHERE stage=?) AND revision=1",
+        (stage,),
+    ).fetchone()[0]
+
+
 def revisit(root, stage, outcome, evidence):
     if outcome not in {"kept", "reverted", "deferred"}:
         raise ValueError("未知的复验结论")
@@ -53,7 +73,8 @@ def revisit(root, stage, outcome, evidence):
         prior = db.execute(
             "SELECT * FROM followups WHERE stage=? ORDER BY rowid DESC LIMIT 1", (stage,)
         ).fetchone()
-        if prior and prior["outcome"] == outcome and prior["evidence"] == evidence:
+        if (prior and prior["outcome"] == outcome and prior["evidence"] == evidence
+                and prior["checked"] >= _task_start(db, current["stage"])):
             return
         if not any(item["stage"] == stage for item in pending(db)):
             raise ValueError("没有对应的待复验记录")

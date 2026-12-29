@@ -233,3 +233,42 @@ def test_cannot_finish_with_outdated_evidence(tmp_path):
     with pytest.raises(ValueError, match="工程检查"):
         workflow.review(project, finish=True)
     assert not workflow.resume(project)["review"]["finished"]
+
+
+def test_old_followups_need_a_decision_in_each_new_task(tmp_path):
+    """A deferral belongs to this task, not every future one."""
+    import subprocess
+    from buildsaga import closing, store, workflow
+
+    project = tmp_path.resolve()
+    subprocess.run(["git", "init", "-q"], check=True, cwd=project)
+    item = "test_app.py::test_check"
+    (project / "test_app.py").write_text("def test_check(): pass\n")
+
+    def prepare(goal):
+        workflow.make_plan(project, goal, [item], "交付")
+        checked = workflow.check(project)
+        path = project / workflow.review(project)["review"]["path"]
+        (path / "assets").mkdir()
+        (path / "assets/flow.svg").write_text(SVG)
+        (path / "assets/data.png").write_bytes(png())
+        (path / "article.md").write_text(ARTICLE)
+        digest = workflow.review(project)["review"]["article_digest"]
+        (path / "review.md").write_text(RETRO.format(run=checked["run_id"], digest=digest))
+
+    prepare("初始")
+    assert workflow.review(project, finish=True)["review"]["finished"]
+    prepare("第二轮")
+    state = workflow.review(project, finish=True)
+    assert state["status"] == "passed" and not state["review"]["finished"]
+    assert any("revisit t1-r1" in gap for gap in state["review"]["gaps"])
+    for _ in range(2):
+        closing.revisit(project, STAGE, "deferred", "上游尚无重试样本")
+    assert workflow.review(project, finish=True)["review"]["finished"]
+    prepare("第三轮")
+    closing.revisit(project, "t2-r1", "reverted", "对照样本中漏掉原有记录")
+    assert not workflow.review(project, finish=True)["review"]["finished"]
+    closing.revisit(project, STAGE, "deferred", "上游尚无重试样本")
+    assert workflow.review(project, finish=True)["review"]["finished"]
+    with store.database(project) as db:
+        assert len(store.history(db)["followups"]) == 3
