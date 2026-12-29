@@ -131,3 +131,35 @@ def test_intermediate_engineering_revision_and_new_proposal(repo):
     assert status["brief"]["proposal"]["from"] == "i3"
     assert status["brief"]["comparison"]["from"] == "i2"
     assert all(part in summary(status) for part in ("changes i3 i4", "changes i2 i3", "R2 仅沿用"))
+
+
+def test_reused_counterexample_at_handoff(repo):
+    discovery.start(repo, "不同账户各保留一笔")
+    first = save(repo, "i1")
+    pairs = [f"R1={CASE}", f"R2={CASE}"]
+    workflow.make_plan(repo, None, None, None, brief_id="i2", pairs=pairs)
+    assert "recheck" not in workflow.resume(repo)["brief"]
+    changed = dict(id="R1", action="两个账户各导入 A", expected="分别各有一笔",
+                   counterexample="全局去重导致第二个账户为空")
+    save(repo, "i2", requirements=[changed, first["requirements"][1]])
+    workflow.make_plan(repo, None, None, None, reason="按账户核对", brief_id="i3", pairs=pairs)
+    tests = repo / "test_photo.py"
+    tests.write_text("def test_pair(): assert len({'A', 'B'}) == 2\n")
+    workflow.handoff(repo, "hybrid", reserve="style.css", until="人工交还")
+    checked = workflow.check(repo)
+    for state in (checked, workflow.resume(repo), workflow.resume(repo, progress=True)):
+        assert state["status"] == "passed"
+        assert state["brief"]["recheck"] == [changed]
+        assert "人工交还" in state["next"]
+        assert "changes i2 i3" in summary(state)
+        for key in ("action", "expected", "counterexample"):
+            assert changed[key] in summary(state)
+    # New content under the same node ID still needs a reader to judge it.
+    tests.write_text("def test_pair(): assert len({('D', 'A'), ('T', 'A')}) == 2\n")
+    stale = workflow.resume(repo)
+    assert stale["status"] == "stale" and stale["brief"]["recheck"] == [changed]
+    workflow.make_plan(repo, None, None, None, reason="单独核对新规则",
+                       brief_id="i3", pairs=pairs + [f"R1={EXTRA}"])
+    renewed = workflow.resume(repo)
+    assert "recheck" not in renewed["brief"]
+    assert renewed["brief"]["checks"]["R1"] == "unverified"

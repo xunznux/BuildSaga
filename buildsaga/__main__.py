@@ -160,6 +160,10 @@ def summary(data, *, show_review=False):
             lines.append(f"  {title}  changes {comp['from']} {comp['to']}　{detail}")
             if comp.get("reused"):
                 lines.append("  " + "、".join(comp["reused"]) + " 仅沿用旧用例标识，需核对断言能否识别新反例")
+        for item in linked.get("recheck", ()):
+            lines.append(f"  复核 {item['id']}　{_excerpt(item['action'])}")
+            lines.append("    预期  " + _excerpt(item["expected"]))
+            lines.append("    反例  " + _excerpt(item["counterexample"]))
         for rid, state in linked["checks"].items():
             lines.append(f"  {rid}  {state}  " + "、".join(linked["mapping"][rid]))
         lines.append("用户效果待验证  " + linked["metric"])
