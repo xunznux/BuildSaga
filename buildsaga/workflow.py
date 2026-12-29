@@ -48,13 +48,13 @@ def _require_handover(db, task):
 
 def make_plan(root, goal, required, source, reason=None):
     baseline = _snapshot(root, required)
-    with store.open_project(root, write=True, create=reason is None) as (db, local):
+    with store.database(root, write=True, create=reason is None) as db:
         current = store.current(db)
         if current and reason is None:
             _require_handover(db, current["task"])
             stage = current["stage"]
             runs = store.attempts(db, stage)
-            if not runs or not closing.inspect_review(local, db, stage, runs[-1]["run_id"])["finished"]:
+            if not runs or not closing.inspect_review(root, db, stage, runs[-1]["run_id"])["finished"]:
                 raise ValueError("已有未收尾任务，请先 resume，需求变动使用 revise")
         store.plan(db, goal, required, baseline, source=source, reason=reason)
     return resume(root)
@@ -65,14 +65,14 @@ def handoff(root, mode, *, reserve=None, until=None, handback=None, learn=None,
     """Record an agreement. Mode changes never release human scope or grant access."""
     if mode not in {"auto", "hybrid", "learning"}:
         raise ValueError("未知分工模式")
-    with store.open_project(root, write=True) as (db, local):
+    with store.database(root, write=True) as db:
         plan = _plan(db)
         store.ensure_idle(db)
         state = store.current_handoff(db, plan["task"])
         stage = plan["stage"]
         if not state["block"] and not state["reserve"]:
             runs = store.attempts(db, stage)
-            if (runs and closing.inspect_review(local, db, stage, runs[-1]["run_id"])["finished"]
+            if (runs and closing.inspect_review(root, db, stage, runs[-1]["run_id"])["finished"]
                     and _status(plan, runs[-1], _snapshot(root, plan["required"]))[0] == "passed"):
                 raise ValueError("该阶段已收尾，请先建立新任务或修订需求")
         if (reserve is None) != (until is None):
@@ -158,7 +158,7 @@ def _retry(db, task, live):
 
 def resume(root: Path, *, progress=False) -> dict:
     """Derive validity from current files, never from the previous summary."""
-    with store.open_project(root) as (db, local):
+    with store.database(root) as db:
         plan = store.current(db) if db is not None else None
         extra = {}
         if progress:
@@ -171,7 +171,7 @@ def resume(root: Path, *, progress=False) -> dict:
         status, action, changed = _status(plan, run, live)
         result = (run and run["result"]) or {}
         run_id = run["run_id"] if run else None
-        review = closing.inspect_review(local, db, plan["stage"], run_id)
+        review = closing.inspect_review(root, db, plan["stage"], run_id)
         followups = closing.pending(db)
         handover = store.current_handoff(db, plan["task"])
         if status == "passed":
@@ -254,13 +254,13 @@ def resolve(root: Path, run_id: str, observation: str) -> dict:
 
 
 def review(root, *, finish=False):
-    with store.open_project(root, write=True) as (db, local):
+    with store.database(root, write=True) as db:
         plan = _plan(db)
         stage = plan["stage"]
         runs = store.attempts(db, stage)
         run = runs[-1] if runs else None
         run_id = run["run_id"] if run else None
-        report = closing.inspect_review(local, db, stage, run_id, create=True)
+        report = closing.inspect_review(root, db, stage, run_id, create=True)
         if finish:
             _require_handover(db, plan["task"])
             state, _, _ = _status(plan, run, _snapshot(root, plan["required"]))

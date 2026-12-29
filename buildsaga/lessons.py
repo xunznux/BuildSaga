@@ -36,9 +36,9 @@ def _package(source, method, boundary, counterexample):
 
 def export(root, stage, case, method, boundary, counterexample):
     """The signed-off historical run is the source, never a later worktree."""
-    with store.open_project(root) as (db, local):
+    with store.database(root) as db:
         runs = store.attempts(db, stage) if db else []
-        if not runs or not closing.inspect_review(local, db, stage, runs[-1]["run_id"])["finished"]:
+        if not runs or not closing.inspect_review(root, db, stage, runs[-1]["run_id"])["finished"]:
             raise ValueError("来源阶段未收尾，或原始证据与审读记录不再匹配")
         result = runs[-1]["result"]
         if not result or not result["passed"] or result["cases"].get(case) != "passed":

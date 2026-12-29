@@ -99,23 +99,22 @@ def test_retry_budget_counts_failures_across_revisions(project, monkeypatch):
         assert store.history(db)["runs"][-1]["result"]["reopen"] == "样本已经补齐"
 
 
-def test_resume_validates_private_store_once_per_request(project, monkeypatch):
-    from buildsaga import workspace
+@pytest.mark.parametrize("change", ["ignore", "track"])
+def test_resume_rechecks_private_directory_after_snapshot(project, monkeypatch, change):
+    original = workflow._snapshot
 
-    calls = []
-    original = workspace._git
+    def snapshot_then_edit(*args):
+        state = original(*args)
+        private = project / ".buildsaga/local/reviews"
+        private.mkdir()
+        if change == "ignore":
+            (private / ".gitignore").write_text("!article.md\n")
+        else:
+            (private / "draft").write_text("synthetic")
+            subprocess.run(["git", "add", "-f", ".buildsaga/local/reviews/draft"],
+                           cwd=project, check=True)
+        return state
 
-    def counted(root, *args, **kwargs):
-        if args[0] == "check-ignore":
-            calls.append(args)
-        return original(root, *args, **kwargs)
-
-    monkeypatch.setattr(workspace, "_git", counted)
-    assert workflow.resume(project)["status"] == "planned"
-    assert len(calls) == 1
-    # No cached decision across requests, even if HEAD and the index are unchanged.
-    local = project / ".buildsaga/local"
-    (local / "reviews").mkdir()
-    (local / "reviews/.gitignore").write_text("!article.md\n")
-    with pytest.raises(ValueError, match="额外的 Git 规则"):
+    monkeypatch.setattr(workflow, "_snapshot", snapshot_then_edit)
+    with pytest.raises(ValueError, match="额外的 Git 规则|已受 Git 跟踪"):
         workflow.resume(project)
