@@ -1,0 +1,105 @@
+"""Project-level operations. No database lock is held while pytest runs."""
+
+from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
+import sys
+
+from . import store
+from .evidence import run_pytest
+from .workspace import changes, snapshot
+
+
+def _snapshot(root: Path) -> dict:
+    state = snapshot(root)
+    try:
+        pytest_version = version("pytest")
+    except PackageNotFoundError:
+        pytest_version = None
+    state["runtime"] = {"python": sys.version.split()[0], "pytest": pytest_version}
+    return state
+
+
+def _diff(before, after):
+    paths = changes(before, after)
+    if before["runtime"] != after["runtime"]:
+        paths.append("<runtime>")
+    return paths
+
+
+def _plan(db):
+    plan = store.current(db)
+    if not plan:
+        raise ValueError("尚无任务，请先运行 plan")
+    return plan
+
+
+def make_plan(root, goal, required, source, reason=None):
+    baseline = _snapshot(root)
+    with store.database(root, write=True, create=reason is None) as db:
+        store.plan(db, goal, required, baseline, source=source, reason=reason)
+    return resume(root)
+
+
+def _status(plan, run, live):
+    if not run:
+        return "planned", "确认必测项后运行 check", _diff(plan["baseline"], live)
+    diff = _diff(run["snapshot"], live)
+    result = run["result"]
+    if result is None:
+        return "pending", "检查可能仍在运行。确认已停止并核对副作用后用 resolve 记录现场", diff
+    if diff or result.get("during"):
+        changed = sorted(set(diff + result.get("during", [])))
+        return "stale", "保留现有改动，核对变更后重新运行 check", changed
+    if result["passed"]:
+        return "passed", "必测项通过。请复核原始需求和反例，再做阶段复盘", []
+    if result["exit_code"] is None:
+        return "blocked", result["reason"], []
+    state = "incomplete" if result["exit_code"] in (0, 5) else "failed"
+    return state, result["reason"], []
+
+
+def resume(root: Path) -> dict:
+    """Derive validity from current files, never from the previous summary."""
+    with store.database(root) as db:
+        plan = store.current(db) if db is not None else None
+        if not plan:
+            return {"status": "empty", "next": "确认目标和必测用例，再运行 plan"}
+        runs = store.attempts(db, plan["stage"])
+        run = runs[-1] if runs else None
+        live = _snapshot(root)
+        status, action, changed = _status(plan, run, live)
+        result = (run and run["result"]) or {}
+        return {
+            "stage": plan["stage"], "goal": plan["goal"], "source": plan["source"],
+            "reason": plan["reason"], "required": plan["required"],
+            "status": status, "next": action, "changed": changed,
+            "head": live["head"], "branch": live["branch"], "runtime": live["runtime"],
+            "run_id": run["run_id"] if run else None,
+            "started": run["started"] if run else None, "ended": run["ended"] if run else None,
+            "tested_head": run["snapshot"]["head"] if run else None,
+            "cases": result.get("cases", {}), "exit_code": result.get("exit_code"),
+            "observation": result.get("reason"), "report_sha256": result.get("report_sha256"),
+        }
+
+
+def check(root: Path, *, hypothesis: str = "") -> dict:
+    with store.database(root, write=True) as db:
+        plan = _plan(db)
+        before = _snapshot(root)
+        run_id = store.begin(db, plan["stage"], before, store.note(hypothesis) if hypothesis else "")
+
+    # A crash leaves an open attempt. Recovery must not repeat a command.
+    result = run_pytest(root, plan["required"])
+    result["during"] = _diff(before, _snapshot(root))
+    with store.database(root, write=True) as db:
+        store.finish(db, run_id, result)
+    return resume(root)
+
+
+def resolve(root: Path, run_id: str, observation: str) -> dict:
+    with store.database(root, write=True) as db:
+        store.finish(db, run_id, {
+            "passed": False, "exit_code": None, "cases": {},
+            "reason": "中断已核对，请决定是否重验。记录为 " + store.note(observation),
+        })
+    return resume(root)

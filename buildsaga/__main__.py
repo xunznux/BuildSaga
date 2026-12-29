@@ -1,0 +1,98 @@
+"""Command-line entry point for both people and the Codex skill."""
+
+import argparse
+import json
+from pathlib import Path
+import sqlite3
+import sys
+
+from . import store, workflow
+from .workspace import find_root
+
+
+def parser():
+    cli = argparse.ArgumentParser(prog="buildsaga", description="造物志 · 接手与核验本地项目")
+    cli.add_argument("-C", "--directory", type=Path, default=Path.cwd(), help="目标仓库或子目录")
+    cli.add_argument("--json", action="store_true", help="以 JSON 返回结果")
+    commands = cli.add_subparsers(dest="command", required=True)
+    for name, help_text in [
+        ("inspect", "只读检查当前项目"), ("resume", "核对现状并给出下一步，不执行项目代码"),
+        ("history", "列出历次需求、运行和复盘"),
+    ]:
+        commands.add_parser(name, help=help_text)
+    for name, help_text in [("plan", "建立一个可验证的任务"), ("revise", "修订目标并保留旧版")]:
+        cmd = commands.add_parser(name, help=help_text)
+        cmd.add_argument("goal", help="可验收的目标")
+        cmd.add_argument("--source", default="用户要求", help="需求来源，不含私密内容")
+        cmd.add_argument("--require", required=True, action="append", help="必测 pytest nodeid，可多次指定")
+        if name == "revise":
+            cmd.add_argument("--reason", required=True, help="说明需求变化")
+    check = commands.add_parser("check", help="在可信项目中运行完整 pytest 并核验必测项")
+    check.add_argument("--hypothesis", default="", help="修复后重试的依据")
+    resolve = commands.add_parser("resolve", help="确认执行已停止，记录中断现场，不重跑")
+    resolve.add_argument("run_id")
+    resolve.add_argument("--note", required=True, help="副作用核对结果")
+    return cli
+
+
+def dispatch(args):
+    root = find_root(args.directory)
+    if args.command == "history":
+        with store.database(root) as db:
+            return store.history(db)
+    if args.command in ("inspect", "resume"):
+        return workflow.resume(root)
+    if args.command in ("plan", "revise"):
+        return workflow.make_plan(root, args.goal, args.require, args.source, getattr(args, "reason", None))
+    if args.command == "resolve":
+        return workflow.resolve(root, args.run_id, args.note)
+    return workflow.check(root, hypothesis=args.hypothesis)
+
+
+_LABELS = {
+    "empty": "未建立任务", "planned": "待验证", "pending": "上次运行未结束",
+    "passed": "工程检查通过", "incomplete": "验证不完整", "failed": "检查失败",
+    "stale": "证据过期", "blocked": "需要处理阻塞",
+}
+
+
+def summary(data):
+    lines = [f"{data.get('stage', '')}  {_LABELS[data['status']]}  {data.get('goal', '')}".strip()]
+    if data.get("changed"):
+        lines.append("变更  " + "、".join(data["changed"]))
+    if data.get("run_id"):
+        lines.append("运行  " + data["run_id"])
+    for item in data.get("required", []):
+        state = data["cases"].get(item, "unverified")
+        lines.append(f"  {state:12} {item}")
+    if data.get("observation") and data["observation"] != data["next"]:
+        lines.append("上次  " + data["observation"])
+    lines.append("下一步  " + data["next"])
+    return "\n".join(lines)
+
+
+def main(argv=None):
+    args = parser().parse_args(argv)
+    try:
+        data = dispatch(args)
+    except (ValueError, sqlite3.Error, OSError) as exc:
+        if isinstance(exc, sqlite3.Error):
+            error = "无法使用记录库，请核对数据库完整性与权限，保留原文件"
+        elif isinstance(exc, OSError):
+            error = "无法访问工作区或运行 Git，请检查路径、权限和环境"
+        else:
+            error = str(exc)
+        if args.json:
+            print(json.dumps({"error": error}, ensure_ascii=False))
+        else:
+            print(f"BuildSaga · {error}", file=sys.stderr)
+        return 2
+    if args.json or args.command == "history":
+        print(json.dumps(data, ensure_ascii=False, indent=None if args.json else 2))
+    else:
+        print(summary(data))
+    return int(args.command == "check" and data["status"] != "passed")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
