@@ -199,3 +199,19 @@ def test_hold_is_visible_even_after_an_unrelated_idea(repo):
     assert status["discovery"]["id"] == "i4"
     assert status["brief"]["latest"]["id"] == "i3" and "暂缓" in status["next"]
     assert all(s in summary(status) for s in (hold["reason"], hold["next"], "i3", "周末跑团"))
+
+
+def test_idea_cannot_upgrade_during_an_older_clients_run(repo):
+    from buildsaga import discovery
+
+    plan = workflow.make_plan(repo, "正在核对", [CASE], "已有任务")
+    with store.database(repo, write=True) as db:
+        attempt = store.begin(db, plan["stage"], store.current(db)["baseline"])
+    with pytest.raises(ValueError, match="尚未结束"):
+        discovery.start(repo, IDEA)
+    with store.database(repo, write=True) as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert not store.brief(db)
+        store.finish(db, attempt, dict(passed=True, exit_code=0, cases={CASE: "passed"}))
+    discovery.start(repo, IDEA)
+    assert workflow.resume(repo)["run_id"] == attempt

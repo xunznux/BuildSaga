@@ -171,8 +171,10 @@ def lesson(db, task):
 
 def add_brief(db, idea, content, previous=None):
     """Append one immutable snapshot, migrating only on the first explicit write."""
-    _ensure_lessons(db)
-    if db.execute("PRAGMA user_version").fetchone()[0] == 3:
+    # An earlier client must still be able to write the result of its active run.
+    if db.execute("PRAGMA user_version").fetchone()[0] < 4:
+        ensure_idle(db)
+        _ensure_lessons(db)
         db.execute("""CREATE TABLE briefs (
             id INTEGER PRIMARY KEY, origin INTEGER REFERENCES briefs(id),
             parent INTEGER UNIQUE REFERENCES briefs(id), idea TEXT NOT NULL,
