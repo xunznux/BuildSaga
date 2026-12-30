@@ -78,10 +78,21 @@ buildsaga check --read-by dist/guide.whl test_built.py::test_guide
 
 同一工作树换会话直接用 `resume`。换到**同一提交**的新检出时，先核对两边的 Git 状态。两边都要干净，接收端还不能有任务或简报。下面从两目录的父目录运行，使用一个全新的私有文件名。
 
+**发送方准备单据。** 使用允许共享的内容，确认输出文件名未被占用。收到单据的接手者跳过这一步。
+
 ```sh
 buildsaga -C source export-handoff --decision "核对试用组收到的原件，重建会掩盖漏页" > handoff.json
+```
+
+**只查进度，到预览为止。** 已收到单据时，只运行下面这一条。`preview` 显示来源目标、决定、人工范围和必测项。接收端不会建计划、验证文件或运行测试。来源摘要和重试次数不能说明验收是否通过。
+
+```sh
 buildsaga -C target import-handoff < handoff.json
-# 核对来源、目标、文件、用例、分工与决定后再应用
+```
+
+**确认接手后再写入。** 核对单据来源、分工、路径和决定，并确认还是刚预览的那份。获准继续时才运行下一组。此时应为待验证，本地通过数为零。
+
+```sh
 buildsaga -C target import-handoff --apply < handoff.json
 buildsaga -C target progress
 ```
@@ -217,10 +228,21 @@ buildsaga check --read-by dist/guide.whl test_built.py::test_guide
 
 For another session in the same worktree, use `resume`. For a fresh checkout at **the same commit**, check Git status in both directories. Both must be clean and the target must have no plan or brief. Run from their parent directory using a new, private filename.
 
+**Sender only.** Check that you may share the contents and that the output filename is unused. Skip this step if you received a handoff.
+
 ```sh
 buildsaga -C source export-handoff --decision "Verify the package sent to testers because a rebuild may mask an omission" > handoff.json
+```
+
+**For a status update, stop after preview.** With a handoff in hand, run just this command. The `preview` shows the source goal, decision, human responsibilities and required tests. It creates no plan, verifies no delivery files and runs no tests. Reference digests and retry counts do not establish a pass.
+
+```sh
 buildsaga -C target import-handoff < handoff.json
-# Review the source, goal, files, tests, roles and decision before applying
+```
+
+**Apply only when authorized to take over.** Check the source, roles, paths and decision. Make sure the file is still the one you previewed. The following commands create a plan awaiting verification and show zero locally verified tests.
+
+```sh
 buildsaga -C target import-handoff --apply < handoff.json
 buildsaga -C target progress
 ```
