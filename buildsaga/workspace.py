@@ -210,3 +210,14 @@ def changes(before: dict, after: dict) -> list[str]:
     old, new = before["files"], after["files"]
     result.extend(name for name in sorted(old.keys() | new.keys()) if old.get(name) != new.get(name))
     return result
+
+
+def clean_head(root: Path) -> str:
+    """Limit a portable plan to committed work without staging or resetting edits."""
+    head = _head(root)
+    if not head or _git(root, "status", "--porcelain=v1", "-z", "--untracked-files=normal"):
+        raise ValueError("交接单需要有提交且无未提交改动的工作树。请保留人工修改，核对 Git 状态")
+    # Git status can silently omit local edits to assume-unchanged or sparse paths.
+    if any(entry and not entry.startswith(b"H ") for entry in _git(root, "ls-files", "-v", "-z").split(b"\0")):
+        raise ValueError("索引可能隐藏本地改动，请用 git ls-files -v 核对后再交接")
+    return head

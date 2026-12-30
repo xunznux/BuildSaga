@@ -242,10 +242,18 @@ def history(db) -> dict:
     artifacts = "artifacts" if version >= 5 else "'{}' AS artifacts"
     if version >= 6:
         artifacts += ",read_by"
-    # Do not export the potentially large map of private worktree filenames.
+    # Keep a received decision discoverable after revision, without exporting
+    # the potentially large map of private worktree filenames.
+    plans = [decode(r) for r in db.execute(
+        "SELECT stage,goal,source,required,reason,created FROM plans ORDER BY rowid")]
+    if version >= 6:
+        for plan in plans:
+            if plan["source"].startswith("交接单 "):
+                row = db.execute("SELECT baseline FROM plans WHERE stage=?", (plan["stage"],)).fetchone()
+                if packet := decode(row)["baseline"].get("relay"):
+                    plan["relay"] = packet
     return {
-        "plans": [decode(r) for r in db.execute(
-            "SELECT stage,goal,source,required,reason,created FROM plans ORDER BY rowid")],
+        "plans": plans,
         "runs": [decode(r) for r in db.execute(
             f"SELECT run_id,stage,started,ended,hypothesis,result,{artifacts} FROM runs ORDER BY rowid")],
         "reviews": [dict(r) for r in db.execute("SELECT * FROM reviews ORDER BY rowid")],

@@ -224,3 +224,16 @@ def test_idea_cannot_upgrade_during_an_older_clients_run(repo):
         store.finish(db, attempt, dict(passed=True, exit_code=0, cases={CASE: "passed"}))
     discovery.start(repo, IDEA)
     assert workflow.resume(repo)["run_id"] == attempt
+
+
+def test_new_decision_prevents_export_of_superseded_work(repo):
+    from buildsaga import discovery
+
+    subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.org",
+                    "commit", "--allow-empty", "-qm", "initial"], cwd=repo, check=True)
+    discovery.start(repo, IDEA)
+    discovery.save(repo, "i1", json.dumps(pilot()).encode())
+    cli(repo, "plan", "--brief", "i2", "--map", f"R1={CASE}", "--map", f"R2={OTHER}")
+    hold = dict(decision="hold", reason="人工核对已够用", next="出现同名漏交时重评")
+    discovery.save(repo, "i2", json.dumps(hold).encode())
+    assert "简报" in cli(repo, "export-handoff", "--decision", "继续原试用", code=2)["error"]

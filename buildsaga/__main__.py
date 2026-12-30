@@ -6,7 +6,7 @@ from pathlib import Path
 import sqlite3
 import sys
 
-from . import closing, discovery, lessons, store, workflow
+from . import closing, discovery, lessons, relay, store, workflow
 from .workspace import find_root
 
 
@@ -52,6 +52,10 @@ def parser():
     handoff.add_argument("--block", help="阻塞整套核验的环境或权限条件")
     handoff.add_argument("--unblock", help="阻塞已解除的依据")
     handoff.add_argument("--next", help="可以独立推进的事项")
+    export = commands.add_parser("export-handoff", help="向标准输出写入脱敏交接单，不含运行结果")
+    export.add_argument("--decision", required=True, help="本次要交接的决定及原因，请先脱敏")
+    receive = commands.add_parser("import-handoff", help="从标准输入只读预览同一提交的交接单")
+    receive.add_argument("--apply", action="store_true", help="在无本地任务的新检出中建立待验证计划")
     check = commands.add_parser("check", help="在可信项目中运行完整 pytest 并核验必测项")
     delivery = check.add_mutually_exclusive_group()
     delivery.add_argument("--artifact", dest="artifacts", action="append", metavar="PATH",
@@ -105,6 +109,12 @@ def dispatch(args):
     if args.command == "skill":
         return {"path": str(_skill_path())}
     root = find_root(args.directory)
+    if args.command == "export-handoff":
+        return relay.export(root, args.decision)
+    if args.command == "import-handoff":
+        if sys.stdin.isatty():
+            raise ValueError("请从标准输入提供脱敏交接单")
+        return relay.receive(root, sys.stdin.buffer.read(relay.MAX_BYTES + 1), apply=args.apply)
     if args.command == "idea":
         return discovery.start(root, args.text)
     if args.command == "brief":
@@ -233,10 +243,18 @@ def summary(data, *, show_review=False):
             lines.append("核验前交接（请核对是否仍需处理）  " + data["prior_step"])
     if data.get("changed"):
         lines.append("变更  " + "、".join(data["changed"]))
+    if ticket := data.get("relay"):
+        lines.append(f"新工作树交接  {ticket['head'][:12]}  ·  {ticket['decision']}")
+        if not data["run_id"]:
+            lines.append("未继承旧验收结果，请在本地重新核验")
+        labels = {"different": "内容不同", "unavailable": "缺失或不可读", "excluded": "已移出本次范围"}
+        for path, kind in data["relay_changes"].items():
+            lines.append(f"  与来源对比  {labels[kind]}  {path}  来源 SHA-256 {ticket['artifacts'][path]}")
     if data.get("run_id"):
         lines.append("运行  " + data["run_id"])
     for path, digest in data.get("artifacts", {}).items():
-        lines.append(f"运行前交付文件  {path}  SHA-256 {digest}")
+        origin = "运行前交付文件" if data.get("run_id") else "来源交付文件"
+        lines.append(f"{origin}  {path}  SHA-256 {digest}")
         if not data.get("read_by", {}).get(path):
             lines.append("  仅核对文件快照，未要求测试提供读取证据")
         for node in data.get("read_by", {}).get(path, []):
@@ -283,7 +301,9 @@ def main(argv=None):
         else:
             print(f"BuildSaga · {error}", file=sys.stderr)
         return 2
-    if args.json or args.command in ("history", "lesson"):
+    if args.command == "export-handoff":
+        print(json.dumps(data, ensure_ascii=False))
+    elif args.json or args.command in ("history", "lesson") or "preview" in data:
         print(json.dumps(data, ensure_ascii=False, indent=None if args.json else 2))
     elif args.command == "skill":
         print(data["path"])

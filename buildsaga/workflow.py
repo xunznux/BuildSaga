@@ -43,12 +43,13 @@ def _snapshot(root: Path, required: list[str], files=(), artifacts=()) -> dict:
     return state
 
 
-def _artifacts(run):
-    return run.get("artifacts", {}) if run else {}
+def _delivery(plan, run):
+    return run if run is not None else plan["baseline"].get("relay", {})
 
 
 def _live(root, plan, run):
-    return _snapshot(root, plan["required"], (), _artifact_paths(_artifacts(run)))
+    paths = _delivery(plan, run).get("artifacts", {})
+    return _snapshot(root, plan["required"], (), _artifact_paths(paths))
 
 
 def _runtime():
@@ -224,8 +225,14 @@ def _status(plan, run, live):
     return state, result["reason"], []
 
 
-def _retry(db, task, live):
+def _retry(db, plan, live):
     """A revision, interrupted process or missing dependency cannot reset the budget."""
+    task = plan["task"]
+    inherited = plan["baseline"].get("relay", {}).get("retry", {})
+    if plan["revision"] > 1:
+        # Imported retry limits apply across local revisions until the first valid pass.
+        row = db.execute("SELECT baseline FROM plans WHERE task=? AND revision=1", (task,)).fetchone()
+        inherited = store.decode(row)["baseline"].get("relay", {}).get("retry", {})
     failures = []
     rows = db.execute(
         "SELECT runs.* FROM runs JOIN plans USING(stage) "
@@ -237,6 +244,7 @@ def _retry(db, task, live):
         if result["exit_code"] is None or result.get("during"):
             continue
         if result["passed"]:
+            inherited = {}
             break
         failures.append(run)
         if len(failures) == 3:
@@ -247,7 +255,8 @@ def _retry(db, task, live):
         repeated = (last["snapshot"] == previous["snapshot"] == live
                     and last["result"]["cases"] == previous["result"]["cases"]
                     and last["result"]["exit_code"] == previous["result"]["exit_code"])
-    return {"failures": len(failures), "paused": repeated or len(failures) >= 3,
+    count = min(3, len(failures) + inherited.get("failures", 0))
+    return {"failures": count, "paused": repeated or count >= 3 or inherited.get("paused", False),
             "hypotheses": [r["hypothesis"] for r in failures if r["hypothesis"]]}
 
 
@@ -272,6 +281,19 @@ def resume(root: Path, *, progress=False) -> dict:
         run = runs[-1] if runs else None
         live = _live(root, plan, run)
         status, action, changed = _status(plan, run, live)
+        scope = _delivery(plan, run)
+        if relay := plan["baseline"].get("relay"):
+            extra["relay"] = relay
+            extra["relay_changes"] = {}
+            for path, digest in relay["artifacts"].items():
+                if path not in scope["artifacts"]:
+                    extra["relay_changes"][path] = "excluded"
+                    continue
+                value = live["files"][path]["worktree"]
+                if not value or value.partition(":")[2] != digest:
+                    extra["relay_changes"][path] = "different" if value else "unavailable"
+            if not run and extra["relay_changes"]:
+                action = "交付文件缺失或与来源记录不同，先核对实际交付对象再运行 check"
         result = (run and run["result"]) or {}
         if linked := store.linked_brief(db, plan["task"]):
             extra["brief"] = discovery.trace(linked, status, result.get("cases", {}))
@@ -289,7 +311,7 @@ def resume(root: Path, *, progress=False) -> dict:
                 action = "按约定等待人工交还，再核对现场并收尾"
         if handover["block"]:
             action = f"核实阻塞已解除后，用 handoff {handover['mode']} --unblock 记录依据"
-        retry = _retry(db, plan["task"], live)
+        retry = _retry(db, plan, live)
         if status != "pending" and retry["failures"]:
             if retry["paused"]:
                 paused = "已暂停重复修复。确认有新条件或获准追加预算后，用 --reopen 说明理由"
@@ -319,8 +341,8 @@ def resume(root: Path, *, progress=False) -> dict:
             "reason": plan["reason"], "required": plan["required"],
             "status": status, "next": action, "changed": changed, "retry": retry,
             "head": live["head"], "branch": live["branch"], "runtime": live["runtime"],
-            "run_id": run_id, "artifacts": _artifacts(run), "review": review, "followups": followups,
-            "read_by": run.get("read_by", {}) if run else {},
+            "run_id": run_id, "artifacts": scope.get("artifacts", {}), "review": review, "followups": followups,
+            "read_by": scope.get("read_by", {}),
             "missing_reads": result.get("missing_reads", {}),
             "started": run["started"] if run else None, "ended": run["ended"] if run else None,
             "tested_head": run["snapshot"]["head"] if run else None,
@@ -340,7 +362,7 @@ def check(root: Path, *, hypothesis: str = "", reopen: str = "", diagnostics=Non
         store.ensure_idle(db)
         if store.current_handoff(db, plan["task"])["block"]:
             raise ValueError("整套核验仍有阻塞，请先 resume 核对条件")
-        previous = store.last_scope(db, plan["stage"]) or {}
+        previous = _delivery(plan, store.last_scope(db, plan["stage"]))
         paths, reads = _scope(plan, previous, artifacts, read_by)
         before = _snapshot(root, plan["required"], artifacts=paths)
         digests = {}
@@ -349,7 +371,7 @@ def check(root: Path, *, hypothesis: str = "", reopen: str = "", diagnostics=Non
             if value is None:
                 raise ValueError(f"无法核验交付文件 {path}，请检查文件是否存在、可读且不是链接或目录")
             digests[path] = value.partition(":")[2]
-        retry = _retry(db, plan["task"], before)
+        retry = _retry(db, plan, before)
         hypothesis = store.note(hypothesis) if hypothesis else ""
         if retry["paused"] and not reopen:
             raise ValueError("已暂停重复修复，核实新条件或追加预算后用 --reopen 说明理由")
