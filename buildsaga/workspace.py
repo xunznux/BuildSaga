@@ -1,6 +1,6 @@
 """Read a Git worktree and isolate BuildSaga's per-worktree state."""
 
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 import hashlib
 import os
 from pathlib import Path
@@ -89,7 +89,8 @@ def local_dir(root: Path, *, create: bool = False) -> Path | None:
     return local
 
 
-def _artifact(root: Path, relative: Path, expected) -> str | None:
+@contextmanager
+def _artifact_stream(root: Path, relative: Path, expected):
     """Open the file we inspected. Never follow a swapped link on POSIX."""
     with ExitStack() as stack:
         if os.open in os.supports_dir_fd and hasattr(os, "O_NOFOLLOW"):
@@ -105,8 +106,27 @@ def _artifact(root: Path, relative: Path, expected) -> str | None:
             stream = stack.enter_context((root / relative).open("rb"))
         info = os.fstat(stream.fileno())
         if not os.path.samestat(expected, info) or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-            return None
+            raise OSError("交付文件在读取前已被替换或不是独立普通文件")
+        yield stream, info
+
+
+def _artifact(root: Path, relative: Path, expected) -> str:
+    with _artifact_stream(root, relative, expected) as (stream, info):
         return f"{info.st_mode:o}:" + hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def _artifact_bytes(root: Path, relative: Path) -> bytes:
+    """Read one validated relative path using the same safeguards as snapshot."""
+    path = root
+    for part in relative.parts[:-1]:
+        path /= part
+        if path.is_symlink():
+            raise ValueError("交付路径中不能使用链接")
+    info = (path / relative.name).lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        raise ValueError("交付文件必须为独立普通文件")
+    with _artifact_stream(root, relative, info) as (stream, _):
+        return stream.read()
 
 
 def _worktree(root: Path, name: str, *, artifact=False) -> str | None:

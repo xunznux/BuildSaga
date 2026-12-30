@@ -80,7 +80,7 @@ def _test_id(case: ET.Element) -> str:
     return nodeid
 
 
-def _parse_report(data: bytes, run: str, diagnostics=None) -> dict[str, str]:
+def _parse_report(data: bytes, run: str, diagnostics=None, *, expected_reads=None):
     """Accept only the single-suite report emitted by this invocation."""
     if b"<!DOCTYPE" in data:
         raise ValueError("invalid report")
@@ -94,6 +94,7 @@ def _parse_report(data: bytes, run: str, diagnostics=None) -> dict[str, str]:
         raise ValueError("wrong run or unexpected suite structure")
     observed = {}
     failures = []
+    missing_reads = {}
     for case in suite.findall("testcase"):
         nodeid = _test_id(case)
         status = [
@@ -103,6 +104,12 @@ def _parse_report(data: bytes, run: str, diagnostics=None) -> dict[str, str]:
         if nodeid in observed or len(status) > 1 or (status and status[0] not in _OUTCOMES):
             raise ValueError("ambiguous testcase")
         observed[nodeid] = _OUTCOMES[status[0]] if status else "passed"
+        if expected_reads and observed[nodeid] == "passed":
+            for name, key, digest in expected_reads.get(nodeid, ()):
+                # Repeated reads must agree, even if the original was restored.
+                values = {prop.get("value") for prop in case.findall(f"./properties/property[@name='{key}']")}
+                if values != {digest}:
+                    missing_reads.setdefault(name, []).append(nodeid)
         if diagnostics is not None and observed[nodeid] in ("failed", "error") and len(failures) < 10:
             message = case.find(status[0]).get("message", "")
             failures.append((nodeid, message))
@@ -117,7 +124,7 @@ def _parse_report(data: bytes, run: str, diagnostics=None) -> dict[str, str]:
     # include them in the persistent result, even on a failed check.
     if diagnostics is not None:
         diagnostics.extend(failures)
-    return observed
+    return observed, missing_reads
 
 
 def _invoke(root, scratch, options, timeout):
@@ -173,7 +180,8 @@ def collect_ids(root: Path, files: list[str]) -> list[str]:
     return selected
 
 
-def run_pytest(root: Path, required: list[str], diagnostics=None, *, timeout: int = 120) -> dict:
+def run_pytest(root: Path, required: list[str], diagnostics=None, *, timeout: int = 120,
+               read_by=None, artifacts=None) -> dict:
     """Run the whole project. Only persist the verdict, IDs and report digest."""
     result = {
         "passed": False, "exit_code": None, "timeout": timeout,
@@ -182,6 +190,17 @@ def run_pytest(root: Path, required: list[str], diagnostics=None, *, timeout: in
     }
     if not required or len(required) != len(result["cases"]):
         return dict(result, reason="请提供至少一项必测用例并移除重复标识")
+    expected_reads = {}
+    if read_by:
+        # The isolated child runs this file as a script. Only the parent needs
+        # the package helper and the selected delivery scope.
+        from .artifacts import read_key
+
+        for name, nodes in read_by.items():
+            if not nodes or not set(nodes).issubset(required) or not artifacts or not artifacts.get(name):
+                return dict(result, reason="交付文件读取要求缺少对应的文件摘要或必测用例")
+            for node in nodes:
+                expected_reads.setdefault(node, []).append((name, read_key(name), artifacts[name]))
     try:
         root = root.resolve(strict=True)
         for nodeid in required:
@@ -216,7 +235,7 @@ def run_pytest(root: Path, required: list[str], diagnostics=None, *, timeout: in
         return dict(result, reason="JUnit 报告超过 16 MiB，请精简报告内容")
     result["report_sha256"] = sha256(data).hexdigest()
     try:
-        observed = _parse_report(data, run, diagnostics)
+        observed, missing = _parse_report(data, run, diagnostics, expected_reads=expected_reads)
     except (ET.ParseError, ValueError):
         if result["exit_code"] == 2:
             return dict(result, reason="pytest 中断且报告无效，请先核对现场。"
@@ -224,6 +243,11 @@ def run_pytest(root: Path, required: list[str], diagnostics=None, *, timeout: in
         return dict(result, reason="报告损坏、过期或用例记录冲突，请核对本次测试并重新运行")
 
     result["cases"] = {name: observed.get(name, "missing") for name in required}
+    if read_by:
+        result["missing_reads"] = missing
+        for nodes in missing.values():
+            for node in nodes:
+                result["cases"][node] = "unverified"
     result["outside_failures"] = sum(
         state in ("failed", "error") for name, state in observed.items()
         if name not in result["cases"]
@@ -234,6 +258,8 @@ def run_pytest(root: Path, required: list[str], diagnostics=None, *, timeout: in
         return dict(result, reason="必测用例被跳过，请检查跳过条件并重跑")
     if exit_code != 0 or any(state in ("failed", "error") for state in observed.values()):
         return dict(result, reason="测试套件未通过，请检查失败用例或运行环境")
+    if missing:
+        return dict(result, reason="必测用例缺少与交付路径及运行前内容一致的读取证据，请核对 read_artifact")
     return dict(result, passed=True, reason="本次测试套件成功，所有必测用例均已执行并通过")
 
 
