@@ -1,10 +1,14 @@
 """Delivery content must come from the right path in the specified required case."""
+from contextlib import closing
 import json
+import sqlite3
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+
+from buildsaga import store
 
 CASE = "test_send.py::test_manual"
 PATH = "dist/guide.whl"
@@ -89,3 +93,52 @@ def test_binding_survives_interruption(repo, monkeypatch):
     assert pending["status"] == "pending" and pending["read_by"] == {PATH: [CASE]}
     cli(repo, "resolve", pending["run_id"], "--note", "已核对退出")
     assert cli(repo, "check", code=1)["status"] == "incomplete"
+
+
+def test_v5_writer_already_past_version_check_cannot_drop_read_scope(repo):
+    with store.database(repo, write=True) as db:
+        stage = store.current(db)["stage"]
+        files = {PATH: "digest"}
+        original = store.begin(db, stage, {}, artifacts=files)
+        store.finish(db, original, {"status": "passed"})
+        before = store.attempts(db, stage)[0]
+
+    # The v5 process validated its connection but did not yet acquire the write lock.
+    with closing(sqlite3.connect(repo / ".buildsaga/local/state.sqlite")) as old:
+        assert old.execute("PRAGMA user_version").fetchone()[0] == 5
+        with store.database(repo, write=True) as db:
+            run = store.begin(db, stage, {}, artifacts=files, read_by={PATH: [CASE]})
+            store.finish(db, run, {"status": "passed"})
+        with old:
+            old.execute("BEGIN IMMEDIATE")
+            with pytest.raises(sqlite3.IntegrityError):
+                old.execute("INSERT INTO runs(run_id,stage,started,snapshot,hypothesis) "
+                            "VALUES ('old', ?, 'now', '{}', '')", (stage,))
+
+    with store.database(repo, write=True) as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 6
+        assert store.attempts(db, stage)[0] == dict(before, read_by={})
+        assert store.last_scope(db, stage) == dict(artifacts=files, read_by={PATH: [CASE]})
+        revised = store.plan(db, "下一版", [CASE], {}, source="需求", reason="更换验收对象")
+        store.begin(db, revised, {})
+        assert store.last_scope(db, revised) == dict(artifacts={}, read_by={})
+
+
+@pytest.mark.parametrize("write", [False, True])
+def test_store_checks_version_inside_transaction(repo, monkeypatch, write):
+    connect = sqlite3.connect
+    checks = []
+
+    def observe(*args, **kwargs):
+        db = connect(*args, **kwargs)
+
+        def trace(statement):
+            if statement in ("PRAGMA application_id", "PRAGMA user_version"):
+                checks.append(db.in_transaction)
+
+        db.set_trace_callback(trace)
+        return db
+
+    monkeypatch.setattr(sqlite3, "connect", observe)
+    with store.database(repo, write=write):
+        assert checks == [True, True]

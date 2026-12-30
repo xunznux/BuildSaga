@@ -70,11 +70,11 @@ def database(root: Path, *, write=False, create=False, missing="尚无计划，�
         db.execute("PRAGMA foreign_keys=ON")
         if fresh:
             db.executescript("BEGIN IMMEDIATE;\n" + _SCHEMA + "\nCOMMIT;")
-        if (db.execute("PRAGMA application_id").fetchone()[0] != 1112752455
-                or db.execute("PRAGMA user_version").fetchone()[0] not in (1, 2, 3, 4, 5, 6)):
-            raise ValueError("记录库来源或版本不匹配，已保留原文件")
         with db:
             db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+            if (db.execute("PRAGMA application_id").fetchone()[0] != 1112752455
+                    or db.execute("PRAGMA user_version").fetchone()[0] not in (1, 2, 3, 4, 5, 6)):
+                raise ValueError("记录库来源或版本不匹配，已保留原文件")
             yield db
 
 
@@ -309,7 +309,14 @@ def ensure_read_scope(db):
     ensure_idle(db)
     _ensure_artifacts(db)
     if db.execute("PRAGMA user_version").fetchone()[0] < 6:
-        db.execute("ALTER TABLE runs ADD COLUMN read_by TEXT NOT NULL DEFAULT '{}'")
+        # A v5 writer may have checked the version before acquiring its lock.
+        # Backfill only historical runs. New runs must explicitly declare even {}.
+        db.execute("ALTER TABLE runs ADD COLUMN read_by TEXT NOT NULL DEFAULT ''")
+        db.execute("UPDATE runs SET read_by='{}'")
+        db.execute("""CREATE TRIGGER require_read_scope BEFORE INSERT ON runs
+                      WHEN NEW.read_by='' BEGIN
+                          SELECT RAISE(ABORT, '请升级 BuildSaga 后重新检查');
+                      END""")
         db.execute("PRAGMA user_version=6")
 
 
@@ -320,12 +327,15 @@ def begin(db, stage: str, snapshot: dict, hypothesis: str = "", *, artifacts=Non
     elif artifacts:
         _ensure_artifacts(db)
     run_id = uuid4().hex
-    db.execute("INSERT INTO runs(run_id,stage,started,snapshot,hypothesis) VALUES (?,?,?,?,?)",
-               (run_id, stage, now(), json.dumps(snapshot), hypothesis))
+    fields = dict(run_id=run_id, stage=stage, started=now(), snapshot=json.dumps(snapshot),
+                  hypothesis=hypothesis)
     if artifacts:
-        db.execute("UPDATE runs SET artifacts=? WHERE run_id=?", (json.dumps(artifacts), run_id))
-    if read_by:
-        db.execute("UPDATE runs SET read_by=? WHERE run_id=?", (json.dumps(read_by), run_id))
+        fields["artifacts"] = json.dumps(artifacts)
+    if db.execute("PRAGMA user_version").fetchone()[0] >= 6:
+        fields["read_by"] = json.dumps(read_by or {})
+    columns = ",".join(fields)
+    values = ",".join("?" for _ in fields)
+    db.execute(f"INSERT INTO runs({columns}) VALUES ({values})", tuple(fields.values()))
     return run_id
 
 
