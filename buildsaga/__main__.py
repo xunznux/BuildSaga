@@ -58,6 +58,8 @@ def parser():
                           help="记录交付文件的 SHA-256，路径相对 Git 根目录。重复指定完整清单，省略沿用同修订上次清单")
     delivery.add_argument("--no-artifacts", action="store_const", dest="artifacts", const=[],
                           help="本次起清空沿用的交付文件清单，历史保留")
+    check.add_argument("--read-by", nargs=2, action="append", default=[], metavar=("PATH", "NODEID"),
+                       help="要求指定必测项用 read_artifact 读取交付文件。可重复追加，同一修订沿用")
     check.add_argument("--timeout", type=int, metavar="SECONDS",
                        help="本次 pytest 超时秒数，默认 120")
     check.add_argument("--show-failures", action="store_true",
@@ -145,7 +147,8 @@ def dispatch(args):
         return workflow.resume(root)
     diagnostics = [] if args.show_failures else None
     data = workflow.check(root, hypothesis=args.hypothesis, reopen=args.reopen,
-                          diagnostics=diagnostics, timeout=args.timeout, artifacts=args.artifacts)
+                          diagnostics=diagnostics, timeout=args.timeout, artifacts=args.artifacts,
+                          read_by=args.read_by)
     for nodeid, message in diagnostics or ():
         print(f"pytest  {_excerpt(nodeid)}  {_excerpt(message)}", file=sys.stderr)
     return data
@@ -234,6 +237,11 @@ def summary(data, *, show_review=False):
         lines.append("运行  " + data["run_id"])
     for path, digest in data.get("artifacts", {}).items():
         lines.append(f"运行前交付文件  {path}  SHA-256 {digest}")
+        if not data.get("read_by", {}).get(path):
+            lines.append("  仅核对文件快照，未要求测试提供读取证据")
+        for node in data.get("read_by", {}).get(path, []):
+            label = "缺少读取证据" if node in data["missing_reads"].get(path, []) else "要求读取"
+            lines.append(f"  {label}  {node}")
     for item in data.get("required", []):
         state = data["cases"].get(item, "unverified")
         if data["status"] == "stale":

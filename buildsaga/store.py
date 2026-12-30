@@ -71,7 +71,7 @@ def database(root: Path, *, write=False, create=False, missing="尚无计划，�
         if fresh:
             db.executescript("BEGIN IMMEDIATE;\n" + _SCHEMA + "\nCOMMIT;")
         if (db.execute("PRAGMA application_id").fetchone()[0] != 1112752455
-                or db.execute("PRAGMA user_version").fetchone()[0] not in (1, 2, 3, 4, 5)):
+                or db.execute("PRAGMA user_version").fetchone()[0] not in (1, 2, 3, 4, 5, 6)):
             raise ValueError("记录库来源或版本不匹配，已保留原文件")
         with db:
             db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
@@ -80,7 +80,7 @@ def database(root: Path, *, write=False, create=False, missing="尚无计划，�
 
 def decode(row):
     data = dict(row)
-    for key in ("required", "baseline", "snapshot", "result", "binding", "artifacts"):
+    for key in ("required", "baseline", "snapshot", "result", "binding", "artifacts", "read_by"):
         if data.get(key) is not None:
             data[key] = json.loads(data[key])
     return data
@@ -97,11 +97,20 @@ def attempts(db, stage: str) -> list[dict]:
     )]
 
 
+def last_scope(db, stage: str):
+    """Fetch only the scope of the latest attempt, including interrupted attempts."""
+    version = db.execute("PRAGMA user_version").fetchone()[0]
+    if version < 5:
+        return None
+    fields = "artifacts, read_by" if version >= 6 else "artifacts"
+    row = db.execute(
+        f"SELECT {fields} FROM runs WHERE stage=? ORDER BY rowid DESC LIMIT 1", (stage,)
+    ).fetchone()
+    return decode(row) if row else None
+
+
 def last_artifacts(db, stage: str):
-    if db.execute("PRAGMA user_version").fetchone()[0] < 5:
-        return {}
-    row = db.execute("SELECT artifacts FROM runs WHERE stage=? ORDER BY rowid DESC LIMIT 1", (stage,)).fetchone()
-    return json.loads(row["artifacts"]) if row else {}
+    return (last_scope(db, stage) or {}).get("artifacts", {})
 
 
 def timeline(db):
@@ -231,6 +240,8 @@ def history(db) -> dict:
                 "briefs": [], "brief_links": []}
     version = db.execute("PRAGMA user_version").fetchone()[0]
     artifacts = "artifacts" if version >= 5 else "'{}' AS artifacts"
+    if version >= 6:
+        artifacts += ",read_by"
     # Do not export the potentially large map of private worktree filenames.
     return {
         "plans": [decode(r) for r in db.execute(
@@ -285,18 +296,36 @@ def plan(db, goal: str, required: list[str], baseline: dict, *, source: str,
     return stage
 
 
-def begin(db, stage: str, snapshot: dict, hypothesis: str = "", *, artifacts=None) -> str:
-    ensure_idle(db)
-    if artifacts and db.execute("PRAGMA user_version").fetchone()[0] < 5:
+def _ensure_artifacts(db):
+    if db.execute("PRAGMA user_version").fetchone()[0] < 5:
         # Older clients could otherwise overwrite the active scope on a retry.
         _ensure_briefs(db)
         db.execute("ALTER TABLE runs ADD COLUMN artifacts TEXT NOT NULL DEFAULT '{}'")
         db.execute("PRAGMA user_version=5")
+
+
+def ensure_read_scope(db):
+    # A pre-v6 client cannot safely repeat checks with required reads.
+    ensure_idle(db)
+    _ensure_artifacts(db)
+    if db.execute("PRAGMA user_version").fetchone()[0] < 6:
+        db.execute("ALTER TABLE runs ADD COLUMN read_by TEXT NOT NULL DEFAULT '{}'")
+        db.execute("PRAGMA user_version=6")
+
+
+def begin(db, stage: str, snapshot: dict, hypothesis: str = "", *, artifacts=None, read_by=None) -> str:
+    ensure_idle(db)
+    if read_by:
+        ensure_read_scope(db)
+    elif artifacts:
+        _ensure_artifacts(db)
     run_id = uuid4().hex
     db.execute("INSERT INTO runs(run_id,stage,started,snapshot,hypothesis) VALUES (?,?,?,?,?)",
                (run_id, stage, now(), json.dumps(snapshot), hypothesis))
     if artifacts:
         db.execute("UPDATE runs SET artifacts=? WHERE run_id=?", (json.dumps(artifacts), run_id))
+    if read_by:
+        db.execute("UPDATE runs SET read_by=? WHERE run_id=?", (json.dumps(read_by), run_id))
     return run_id
 
 

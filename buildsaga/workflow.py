@@ -6,21 +6,27 @@ import sys
 
 from . import closing, discovery, lessons, store
 from .evidence import collect_ids, run_pytest, validate_filename, validate_nodeid
+from .paths import artifact_name
 from .workspace import changes, snapshot
 
 
 def _artifact_paths(names):
-    paths = set()
-    for name in names:
-        path = Path(name)
-        canonical = path.as_posix()
-        if (name.removeprefix("./") != canonical or store.note(canonical) != canonical
-                or not path.parts or path.is_absolute()
-                or any(part.startswith(".") for part in path.parts)
-                or "\\" in name or ":" in name):
-            raise ValueError("交付文件请使用相对 Git 根目录的普通路径，排除隐藏路径和上级目录")
-        paths.add(canonical)
-    return paths
+    return {store.note(artifact_name(name)) for name in names}
+
+
+def _scope(plan, previous, artifacts, pairs):
+    """Reads are additive for this revision. A new file list cannot relax them."""
+    paths = _artifact_paths(previous.get("artifacts", {}) if artifacts is None else artifacts)
+    reads = {name: list(nodes) for name, nodes in previous.get("read_by", {}).items()}
+    if artifacts == [] and (reads or pairs):
+        raise ValueError("不能清空本修订的读取要求，验收范围变化请用 revise")
+    for raw, node in pairs:
+        path = store.note(artifact_name(raw))
+        if node not in plan["required"]:
+            raise ValueError("--read-by 必须对应当前计划的必测标识")
+        if node not in reads.setdefault(path, []):
+            reads[path].append(node)
+    return paths.union(reads), reads
 
 
 def _snapshot(root: Path, required: list[str], files=(), artifacts=()) -> dict:
@@ -314,6 +320,8 @@ def resume(root: Path, *, progress=False) -> dict:
             "status": status, "next": action, "changed": changed, "retry": retry,
             "head": live["head"], "branch": live["branch"], "runtime": live["runtime"],
             "run_id": run_id, "artifacts": _artifacts(run), "review": review, "followups": followups,
+            "read_by": run.get("read_by", {}) if run else {},
+            "missing_reads": result.get("missing_reads", {}),
             "started": run["started"] if run else None, "ended": run["ended"] if run else None,
             "tested_head": run["snapshot"]["head"] if run else None,
             "cases": result.get("cases", {}), "exit_code": result.get("exit_code"),
@@ -323,7 +331,7 @@ def resume(root: Path, *, progress=False) -> dict:
 
 
 def check(root: Path, *, hypothesis: str = "", reopen: str = "", diagnostics=None,
-          timeout: int | None = None, artifacts=None) -> dict:
+          timeout: int | None = None, artifacts=None, read_by=()) -> dict:
     # Reject invalid waits before opening a run. Poll backends may use signed 32-bit ms.
     if timeout is not None and (type(timeout) is not int or not 1 <= timeout <= 2_147_483):
         raise ValueError("请用 --timeout 指定 1 到 2147483 之间的整数秒数")
@@ -332,9 +340,8 @@ def check(root: Path, *, hypothesis: str = "", reopen: str = "", diagnostics=Non
         store.ensure_idle(db)
         if store.current_handoff(db, plan["task"])["block"]:
             raise ValueError("整套核验仍有阻塞，请先 resume 核对条件")
-        if artifacts is None:
-            artifacts = store.last_artifacts(db, plan["stage"])
-        paths = _artifact_paths(artifacts)
+        previous = store.last_scope(db, plan["stage"]) or {}
+        paths, reads = _scope(plan, previous, artifacts, read_by)
         before = _snapshot(root, plan["required"], artifacts=paths)
         digests = {}
         for path in sorted(paths):
@@ -352,10 +359,12 @@ def check(root: Path, *, hypothesis: str = "", reopen: str = "", diagnostics=Non
             raise ValueError("请用 --hypothesis 提供新的修复假设")
         if reopen:
             reopen = store.note(reopen)
-        run_id = store.begin(db, plan["stage"], before, hypothesis, artifacts=digests)
+        run_id = store.begin(db, plan["stage"], before, hypothesis, artifacts=digests, read_by=reads)
 
     # A crash leaves an open attempt. Recovery must not repeat a command.
     options = {} if timeout is None else {"timeout": timeout}
+    if reads:
+        options.update(read_by=reads, artifacts=digests)
     result = run_pytest(root, plan["required"], diagnostics, **options)
     if reopen:
         result["reopen"] = reopen
