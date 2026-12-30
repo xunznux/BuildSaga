@@ -273,7 +273,8 @@ def resume(root: Path, *, progress=False) -> dict:
                 return {**extra, "status": "discovery", "next": latest["next"]}
         if not plan:
             runtime = _runtime()
-            action = "用 idea 记录想法。已有明确目标时用 plan 约定必测项"
+            action = ("收到同一提交的交接单时，用 import-handoff 只读预览。"
+                      "新任务用 idea 记录想法，目标明确时用 plan 约定必测项")
             if runtime["pytest"] is None:
                 action += "。当前环境未找到 pytest，收集或核验前请切换到项目测试环境"
             return {**extra, "status": "empty", "runtime": runtime, "next": action}

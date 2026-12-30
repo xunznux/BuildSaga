@@ -130,7 +130,11 @@ def receive(root, raw, *, apply=False):
         _empty(db)
     if not apply:
         # An unreviewed packet cannot cause reads of named ignored paths.
-        return {"preview": packet, "next": "核对来源、路径、分工和决定后用 --apply 建立待验证计划"}
+        return {
+            "preview": packet,
+            "next": ("只读预览，未建立计划、未核验交付文件、未运行测试。只查进度请停在这里。"
+                     "核对来源、目标、路径、分工和决定，获准接手后再用 --apply 建立待验证计划"),
+        }
     baseline = workflow._snapshot(root, packet["required"], artifacts=set(packet["artifacts"]))
     baseline["relay"] = packet
     with store.database(root, write=True, create=True) as db:

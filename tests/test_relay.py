@@ -76,6 +76,26 @@ def receive(target, packet, *, code=0):
     return cli(target, "import-handoff", "--apply", packet=packet, code=code)
 
 
+def test_preview_stops_before_writing(checkouts):
+    source, target = checkouts
+    cli(source, "handoff", "hybrid", "--reserve", "credits.md", "--until", "编辑交还")
+    packet = export(source)
+    before = cli(target, "progress")
+    assert before["status"] == "empty" and "import-handoff" in before["next"]
+    for _ in range(2):
+        result = cli(target, "import-handoff", packet=packet)
+        assert result["preview"] == packet
+        for notice in ("只读预览", "未建立计划", "未运行测试", "只查进度", "--apply"):
+            assert notice in result["next"]
+    assert cli(target, "progress") == before
+    assert not (target / ".buildsaga").exists()
+    assert not (target / "dist/imported").exists()
+    state = receive(target, packet)
+    assert state["status"] == "planned" and state["handoff"]["reserve"] == "credits.md"
+    assert state["run_id"] is None and not (target / "dist/imported").exists()
+    assert cli(target, "progress")["verified"] == 0
+
+
 def test_clone_receives_plan_not_results(checkouts):
     source, target = checkouts
     old = cli(source, "check", "--read-by", FILE, CASE)

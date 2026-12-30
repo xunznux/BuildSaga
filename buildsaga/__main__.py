@@ -54,8 +54,11 @@ def parser():
     handoff.add_argument("--next", help="可以独立推进的事项")
     export = commands.add_parser("export-handoff", help="向标准输出写入脱敏交接单，不含运行结果")
     export.add_argument("--decision", required=True, help="本次要交接的决定及原因，请先脱敏")
-    receive = commands.add_parser("import-handoff", help="从标准输入只读预览同一提交的交接单")
-    receive.add_argument("--apply", action="store_true", help="在无本地任务的新检出中建立待验证计划")
+    receive = commands.add_parser(
+        "import-handoff", help="从标准输入只读预览同一提交的交接单",
+        description="默认只读预览，不建立计划或运行测试。只查进度时请省略 --apply。",
+    )
+    receive.add_argument("--apply", action="store_true", help="读取指定文件并在无本地任务或简报的新检出中建立待验证计划")
     check = commands.add_parser("check", help="在可信项目中运行完整 pytest 并核验必测项")
     delivery = check.add_mutually_exclusive_group()
     delivery.add_argument("--artifact", dest="artifacts", action="append", metavar="PATH",
