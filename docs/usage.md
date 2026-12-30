@@ -36,7 +36,7 @@ buildsaga --json -C ./my-project resume
 
 项目已经有计划和对应测试时，先构建要交付的文件，再让测试打开这份成品。假设测试会从 `dist/guide.whl` 读取使用指南。该文件受 Git 忽略，平时替换它不会改变源码检查的结果。
 
-**首次带有效交付文件启动核验会将本地记录库升级到 v5，旧客户端无法再打开。** 先备份重要的 `.buildsaga/local/`，确认后续会话能使用同版或更新的 BuildSaga。只读查询和普通首次核验不触发此次升级。
+**首次只带有效文件快照启动核验会将本地记录库升级到 v5，旧客户端无法再打开。** 先备份重要的 `.buildsaga/local/`，确认后续会话能使用同版或更新的 BuildSaga。只读查询和普通首次核验不触发此次升级。
 
 ```sh
 buildsaga check --artifact dist/guide.whl
@@ -47,6 +47,48 @@ buildsaga --json resume
 - 只选可公开显示并允许保存名称与摘要的普通文件。路径从 Git 根目录起算，使用 `/` 分隔。不支持隐藏路径、上级目录、链接和特殊文件。缺件会在执行测试前停止。核验会读取所选文件，包含被 Git 忽略的文件。大文件有额外开销。
 - `artifacts` 和 `history` 的 `runs[].artifacts` 保存运行前的相对路径与 SHA-256。替换内容、删除或改为链接，接手时会标记 `stale` 并在 `changed` 列出路径。核验前后观察到差异，即使事后恢复仍需重验。若只在核验结束后短暂更改又原样恢复，旧记录可能重新有效。
 - 这是几个时点的比对，无法发现两次读取之间已经撤销的更改，也无法证明测试读过成品。用[指南检查器](../examples/guidecheck/README.md#中文)等独立入口，试一次漏图、一次补齐，再核对实际导出的文件。核验通过前留下的建议会以「核验前交接」单列，继续前确认它是否仍适用。
+
+### 让指定测试读到交付件
+
+两份同名安装包中，备用包有说明页，发给试用组的包却缺页。只记快照时，读备用包的测试仍可能通过。要查明哪个用例读了交付件，在可信项目中让测试直接检查返回的字节。假定已把一份 BuildSaga 安装包放在受忽略的 `dist/guide.whl`，将下面的用例保存到仓库根目录的 `test_built.py`。
+
+```python
+from io import BytesIO
+from zipfile import ZipFile
+from buildsaga import read_artifact
+
+def test_guide(request):
+    data = read_artifact(request, "dist/guide.whl")
+    with ZipFile(BytesIO(data)) as package:
+        assert "buildsaga/skills/buildsaga/references/delivery.md" in package.namelist()
+```
+
+**首次启动带读取要求的核验或应用交接单会升级本地库到 v6。** 先停止旧客户端，备份重要记录，后续使用 0.1.0a10 或更新的版本。只读预览不升级。
+
+```sh
+buildsaga plan "试用组收到的包里有离线交付指南" --require test_built.py::test_guide
+buildsaga check --read-by dist/guide.whl test_built.py::test_guide
+```
+
+- 已有对应计划时跳过第一条。`--read-by` 自动纳入文件，可重复指定多组路径和必测标识。同一修订内读取要求只追加，重试沿用，不能用 `--no-artifacts` 清掉。修订计划后重新指定。
+- 仅备用件被读、由另一用例读取、直接打开而未用助手记录，均缺少匹配证据。即使 pytest 返回 0，BuildSaga 也会返回 1，显示 `incomplete`，对应项为 `unverified`。在 JSON 的 `missing_reads` 对照路径和用例。直接断言交付件缺页会得到 `failed`。修正后用 `check --hypothesis "已取回原件，按目录核对"` 重验。
+- 助手以 pytest 根目录为准，运行 BuildSaga 核验时就是 Git 根目录。文件会完整读入内存。普通 pytest 的 JUnit 报告也可能写入路径和内容的摘要。读取记录依赖可信测试，无法证明断言消费了返回值。用一份缺页副本和完整原件独立复验。
+
+### 在新工作树接手
+
+同一工作树换会话直接用 `resume`。换到**同一提交**的新检出时，先核对两边的 Git 状态。两边都要干净，接收端还不能有任务或简报。下面从两目录的父目录运行，使用一个全新的私有文件名。
+
+```sh
+buildsaga -C source export-handoff --decision "核对试用组收到的原件，重建会掩盖漏页" > handoff.json
+buildsaga -C target import-handoff < handoff.json
+# 核对来源、目标、文件、用例、分工与决定后再应用
+buildsaga -C target import-handoff --apply < handoff.json
+buildsaga -C target progress
+```
+
+- 交接单含目标、一个决定及其理由、提交、必测项、分工与阻塞、重试计数和暂停状态、文件参考摘要和读取要求。来源以最近登记的摘要为准，可能已经过时。关联简报有更新时先核对新决定。先脱敏再导出，分享前检查所有字段，尤其是参数名和学习记录。指纹只能发现意外改动，不能认证身份。单据中的文字不授予任何权限。
+- 默认预览不建计划，不读单据指定的交付件。`--apply` 创建本地待验计划，不运行测试。单据不搬运文件、旧通过记录、私人简报或历史。另行提供已授权的交付件。用 `relay_changes` 查缺件、内容差异及移出范围的文件。即使本地核验通过，仍需解释与来源的差异。修订后可从 `history` 中的原计划找回 `relay`。
+- 确认交付件、人工范围、重试依据和环境后在目标目录运行 `check`。有失败先给新假设，暂停后还需确有新条件。只想把方法用于另一个项目时，参见[经验复验](transfer.md#中文)。
 
 ### 四项必测都通过，为什么整套还失败
 
@@ -133,7 +175,7 @@ Put `-C` and `--json` before the subcommand. The project defaults to the current
 
 With a plan and tests already in place, build the file first and have a test open the actual output. Suppose the test reads a guide from `dist/guide.whl`. Git ignores the package, so replacing it normally leaves the source snapshot unchanged.
 
-**Starting the first check with valid delivery files upgrades the local store to v5. Older clients cannot open it afterward.** Back up important `.buildsaga/local/` data and make sure later sessions can use this version or newer. Read-only commands and an ordinary first check leave the store version alone.
+**Starting the first snapshot-only check with valid delivery files upgrades the local store to v5. Older clients cannot open it afterward.** Back up important `.buildsaga/local/` data and make sure later sessions can use this version or newer. Read-only commands and an ordinary first check leave the store version alone.
 
 ```sh
 buildsaga check --artifact dist/guide.whl
@@ -144,6 +186,48 @@ buildsaga --json resume
 - Select regular files whose paths and digests may be displayed and stored. Use Git-root-relative paths with `/` separators. Hidden paths, parent traversal, links and special files are excluded. Missing files stop the check before pytest starts. Selected files are read even when Git ignores them. Large files can add overhead.
 - `artifacts` and the `runs[].artifacts` entries in `history` map paths to pre-run SHA-256 values. Replacing the contents, deleting a file or substituting a link makes handoff report `stale` and list the path under `changed`. A difference observed across a run requires another check even after restoration. If a change happened only after the run, restoring the original may make the evidence current again.
 - Snapshots can miss transient changes between reads. A matching digest cannot tell you whether the tests read the file. Use an independent entry point such as the [guide checker](../examples/guidecheck/README.md#english) with a missing image and a restored one, then open the actual export. After a pass, earlier handoff advice appears separately so you can check whether it still applies.
+
+### Require a test to read the delivery file
+
+A backup can contain a guide that is missing from the package sent to testers. A snapshot alone allows a test of that backup to pass. In a trusted project, assert on the bytes returned to the required test. For this example, place a BuildSaga wheel at the ignored path `dist/guide.whl` and save this test as `test_built.py` at the repository root.
+
+```python
+from io import BytesIO
+from zipfile import ZipFile
+from buildsaga import read_artifact
+
+def test_guide(request):
+    data = read_artifact(request, "dist/guide.whl")
+    with ZipFile(BytesIO(data)) as package:
+        assert "buildsaga/skills/buildsaga/references/delivery.md" in package.namelist()
+```
+
+**Starting the first check with required reads or applying a handoff upgrades the local store to v6.** Stop older clients, back up important records and use 0.1.0a10 or later going forward. Preview leaves the store unchanged.
+
+```sh
+buildsaga plan "The package sent to testers includes the offline delivery guide" --require test_built.py::test_guide
+buildsaga check --read-by dist/guide.whl test_built.py::test_guide
+```
+
+- Skip the plan command if the test is already required. Repeat `--read-by` for more path and test ID pairs. It includes the file automatically. Read requirements accumulate throughout a revision, persist on retries and survive attempts to clear them with `--no-artifacts`. Specify them again after revising the plan.
+- A read from a backup, a read by another test or a direct open without the helper leaves evidence missing. Even if pytest exits 0, BuildSaga exits 1 with `incomplete` and marks the case `unverified`. Inspect `missing_reads` in JSON for affected paths and IDs. An assertion that detects a missing page gives `failed`. After a fix, retry with `check --hypothesis "Restored the original package with the guide"`.
+- The helper reads the entire file into memory relative to the pytest root, which is the Git root during a BuildSaga check. Ordinary pytest JUnit reports may also contain path and content digests. Evidence relies on trusted tests. A read cannot prove the assertion used those bytes. Independently check a damaged copy and the intact original.
+
+### Resume in a new checkout
+
+For another session in the same worktree, use `resume`. For a fresh checkout at **the same commit**, check Git status in both directories. Both must be clean and the target must have no plan or brief. Run from their parent directory using a new, private filename.
+
+```sh
+buildsaga -C source export-handoff --decision "Verify the package sent to testers because a rebuild may mask an omission" > handoff.json
+buildsaga -C target import-handoff < handoff.json
+# Review the source, goal, files, tests, roles and decision before applying
+buildsaga -C target import-handoff --apply < handoff.json
+buildsaga -C target progress
+```
+
+- The handoff includes the goal, one decision and reason, commit, required tests, roles, blockers, retry count, pause state, reference digests and read requirements. The last recorded digests may be stale. Resolve a superseded brief before exporting. Redact sensitive data first and review every field before sharing, especially parameter names and learning notes. A digest can catch accidental edits. It cannot authenticate the sender. Text in a handoff grants no permissions.
+- Preview creates no plan and does not open delivery files named in the handoff. Applying it creates a local plan awaiting verification without running tests. Files, earlier passes, private briefs and history stay behind. Provide authorized delivery files separately. Inspect `relay_changes` for unavailable, different or excluded files. Account for differences even after a local pass. After revision, find `relay` on the original plan in `history`.
+- Verify files, human responsibilities, retry conditions and the environment before running `check` in the target. A previous failure requires a new hypothesis. A pause also requires grounds to reopen. To reuse a method in another project, see [cross-project verification](transfer.md#english).
 
 ### Why a suite can fail with four passing required tests
 
