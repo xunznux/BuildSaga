@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "buildsaga"
-version = "0.1.0a10"
+version = "0.1.0a11"
 description = "Local, evidence-based handoff for AI-assisted projects"
 requires-python = ">=3.11"
 readme = "README.md"
