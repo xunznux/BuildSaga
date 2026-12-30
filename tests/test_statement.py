@@ -210,3 +210,47 @@ def test_account_retry(tmp_path):
         (a, r["id"], r["time"], r["merchant"], 3100 if (a, r["id"]) == ("daily", "A") else r["cents"])
         for a in ("daily", "travel") for r in EXPECTED
     ]
+
+
+def test_account_rows(tmp_path):
+    path = tmp_path / "ledger.db"
+    daily = (APP / "daily.csv").read_bytes()
+    travel = (APP / "travel.csv").read_bytes()
+    rows = [
+        EXPECTED[0],
+        dict(id="R", time="2026-12-01 10:00", merchant="退票", cents=-425),
+        dict(id="Z", time="2026-12-01 11:00", merchant="赠票", cents=0),
+    ]
+    trip = [dict(rows[0], merchant="海风车站"), *rows[1:]]
+    stored = []
+    with serve(path) as address:
+        for account, data, expected in [("daily", daily, rows), ("travel", travel, trip)]:
+            stored.extend((account, r["id"], r["time"], r["merchant"], r["cents"]) for r in expected)
+            for inserted, skipped in [(3, 0), (0, 3)]:
+                assert request(address, data, account=account) == dict(
+                    account=account, entries=expected, inserted=inserted, skipped=skipped, conflicts=[])
+                assert scoped_rows(path) == stored
+        assert request(address, daily, account="travel") == dict(
+            account="travel", entries=trip, inserted=0, skipped=2,
+            conflicts=[dict(line=2, id="A", existing=trip[0], incoming=rows[0])],
+        )
+        for account, expected in [("daily", rows), ("travel", trip)]:
+            assert request(address, account=account) == dict(account=account, entries=expected)
+    assert scoped_rows(path) == stored
+    assert persisted(path) == []
+
+
+def test_account_blank_amount(tmp_path):
+    path = tmp_path / "ledger.db"
+    invalid = ("id,time,merchant,cents\n"
+               "R,2026-12-01 10:00,退票,-425\n"
+               "Z,2026-12-01 11:00,赠票,\n")
+    with serve(path) as address:
+        request(address, CSV, account="travel")
+        error = request(address, invalid.encode(), account="travel", status=400)["error"]
+        assert "第 3 行" in error and "cents" in error
+        assert request(address, account="travel") == dict(account="travel", entries=EXPECTED)
+    assert scoped_rows(path) == [
+        ("travel", r["id"], r["time"], r["merchant"], r["cents"]) for r in EXPECTED
+    ]
+    assert persisted(path) == []
