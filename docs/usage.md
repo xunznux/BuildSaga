@@ -60,7 +60,9 @@ from buildsaga import read_artifact
 def test_guide(request):
     data = read_artifact(request, "dist/guide.whl")
     with ZipFile(BytesIO(data)) as package:
-        assert "buildsaga/skills/buildsaga/references/delivery.md" in package.namelist()
+        guide = "buildsaga/skills/buildsaga/references/delivery.md"
+        assert guide in package.namelist()
+        assert package.read(guide).decode("utf-8").strip()
 ```
 
 **首次启动带读取要求的核验或应用交接单会升级本地库到 v6。** 先停止旧客户端，备份重要记录，后续使用 0.1.0a10 或更新的版本。只读预览不升级。
@@ -73,6 +75,19 @@ buildsaga check --read-by dist/guide.whl test_built.py::test_guide
 - 已有对应计划时跳过第一条。`--read-by` 自动纳入文件，可重复指定多组路径和必测标识。同一修订内读取要求只追加，重试沿用，不能用 `--no-artifacts` 清掉。修订计划后重新指定。
 - 仅备用件被读、由另一用例读取、直接打开而未用助手记录，均缺少匹配证据。即使 pytest 返回 0，BuildSaga 也会返回 1，显示 `incomplete`，对应项为 `unverified`。在 JSON 的 `missing_reads` 对照路径和用例。直接断言交付件缺页会得到 `failed`。修正后用 `check --hypothesis "已取回原件，按目录核对"` 重验。
 - 助手以 pytest 根目录为准，运行 BuildSaga 核验时就是 Git 根目录。文件会完整读入内存。普通 pytest 的 JUnit 报告也可能写入路径和内容的摘要。读取记录依赖可信测试，无法证明断言消费了返回值。用一份缺页副本和完整原件独立复验。
+
+### 检查读者实际看到的操作
+
+上面的测试能识别缺页和空白页。若「预览」示例错误地带上 `--apply`，文件仍在且有正文，整段复制就会写入任务。先说清预期结果，再用完整件和只改一处的副本走同一入口。只想看进度时，接收目录应保持原样。改动无关说明时，这项检查也应继续通过。
+
+[本仓的交接指南测试](../tests/test_handoff_guide.py)核对入口链接、目标章节和两个独立的命令块。它把示例当成文本，不执行其中的命令。在已安装测试依赖的 BuildSaga 源码根目录，可用下面的命令单独检查指定版本的可信发行包。替换为实际的相对路径。
+
+```sh
+BUILDSAGA_TEST_WHEEL=dist/buildsaga-0.1.0a11-py3-none-any.whl \
+  python -m pytest -q tests/test_handoff_guide.py::test_handoff_instructions
+```
+
+该变量只供本仓这项测试使用，未设置时检查当前环境的技能指南。若在本仓用 `check --read-by` 绑定发行包，重验时也要传同一相对路径给这个变量。测试不能判断全部正文含义、最终排版或真实操作后果。另在独立环境打开指南，用已核实的命令对照预览前后的状态，勿照搬未知指令。
 
 ### 在新工作树接手
 
@@ -210,7 +225,9 @@ from buildsaga import read_artifact
 def test_guide(request):
     data = read_artifact(request, "dist/guide.whl")
     with ZipFile(BytesIO(data)) as package:
-        assert "buildsaga/skills/buildsaga/references/delivery.md" in package.namelist()
+        guide = "buildsaga/skills/buildsaga/references/delivery.md"
+        assert guide in package.namelist()
+        assert package.read(guide).decode("utf-8").strip()
 ```
 
 **Starting the first check with required reads or applying a handoff upgrades the local store to v6.** Stop older clients, back up important records and use 0.1.0a10 or later going forward. Preview leaves the store unchanged.
@@ -223,6 +240,19 @@ buildsaga check --read-by dist/guide.whl test_built.py::test_guide
 - Skip the plan command if the test is already required. Repeat `--read-by` for more path and test ID pairs. It includes the file automatically. Read requirements accumulate throughout a revision, persist on retries and survive attempts to clear them with `--no-artifacts`. Specify them again after revising the plan.
 - A read from a backup, a read by another test or a direct open without the helper leaves evidence missing. Even if pytest exits 0, BuildSaga exits 1 with `incomplete` and marks the case `unverified`. Inspect `missing_reads` in JSON for affected paths and IDs. An assertion that detects a missing page gives `failed`. After a fix, retry with `check --hypothesis "Restored the original package with the guide"`.
 - The helper reads the entire file into memory relative to the pytest root, which is the Git root during a BuildSaga check. Ordinary pytest JUnit reports may also contain path and content digests. Evidence relies on trusted tests. A read cannot prove the assertion used those bytes. Independently check a damaged copy and the intact original.
+
+### Check the action a reader sees
+
+The test above catches missing and blank pages. A preview example that incorrectly includes `--apply` can still pass and create a task when copied. Define the expected outcome first. Try the same entry point with an intact package and a copy with one controlled fault. A status check should leave the target untouched. An unrelated wording change should still pass.
+
+[The handoff guide test](../tests/test_handoff_guide.py) checks the entry link, destination section and two separate command blocks. It treats examples as data and never executes them. At the BuildSaga source root with test dependencies installed, use your actual relative path to check a trusted wheel.
+
+```sh
+BUILDSAGA_TEST_WHEEL=dist/buildsaga-0.1.0a11-py3-none-any.whl \
+  python -m pytest -q tests/test_handoff_guide.py::test_handoff_instructions
+```
+
+This variable is specific to that test. If unset, it checks the skill in the current environment. When binding the wheel with `check --read-by` in this repository, set the variable to the same path on retries too. The test cannot establish the meaning of every sentence, final layout or actual side effects. Open the guide separately and use known, trusted commands in an isolated environment to compare state before and after preview. Never run unknown instructions from a file.
 
 ### Resume in a new checkout
 

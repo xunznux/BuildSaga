@@ -12,7 +12,7 @@
 
 **BuildSaga 是为独立开发者设计的 AI 研发助手。** 我们希望它能帮你把一个模糊的想法做成真正有人用的产品，也能把开发过程中的取舍、失败和发现，变成下一个项目用得上的经验。
 
-**0.1.0a10 本地预览版**可以[从一句想法整理首版需求](docs/discovery.md#中文)，支持[项目接手、分工与进度核对](docs/usage.md#中文)，还可[把检查方法带到另一个项目](docs/transfer.md#中文)。需求改版后，接手时就能看到哪些要求只关联了旧用例，以及要用什么反例复查。交付时可[记录实际验收的文件](docs/usage.md#核对交付文件)。可[指定哪项测试必须读取交付件](docs/usage.md#让指定测试读到交付件)，防止只验到同名备用包。换到[同一提交的新工作树](docs/usage.md#在新工作树接手)时，可以带上目标、决定和分工，在新目录重新验收。下文的远期体验仍是设计目标，真实用户收益有待检验。
+**0.1.0a10 本地预览版**可以[从一句想法整理首版需求](docs/discovery.md#中文)，支持[项目接手、分工与进度核对](docs/usage.md#中文)，还可[把检查方法带到另一个项目](docs/transfer.md#中文)。需求改版后，接手时就能看到哪些要求只关联了旧用例，以及要用什么反例复查。交付时可[记录实际验收的文件](docs/usage.md#核对交付文件)。可[指定哪项测试必须读取交付件](docs/usage.md#让指定测试读到交付件)，防止只验到同名备用包。换到[同一提交的新工作树](docs/usage.md#在新工作树接手)时，可只读预览目标、决定和分工。确认接手后，再建立计划并在新目录验收。下文的远期体验仍是设计目标，真实用户收益有待检验。
 
 我喜欢这个名字的原因是，它能够同时容纳我们想做的三件事。
 
@@ -101,7 +101,7 @@ uv run --locked --extra test python examples/handoff.py
 
 **BuildSaga is an AI assistant for independent developers.** Our goal is to help you turn a rough idea into a product people use and carry what you learn from each decision, setback, and discovery into your next project.
 
-The **0.1.0a10 local preview** supports [turning an idea into a product brief](docs/discovery.md#english), [handoff and progress tracking](docs/usage.md#english), and [testing a lesson in another project](docs/transfer.md#english). After a brief changes, handoff highlights requirements mapped only to old test IDs and shows the counterexamples to try. You can [record the files you verified](docs/usage.md#verify-delivery-files). [Require a specific test to read the delivery file](docs/usage.md#require-a-test-to-read-the-delivery-file) to catch checks of a backup. When you [switch to a fresh checkout at the same commit](docs/usage.md#resume-in-a-new-checkout), carry over the goal, decision and roles, then verify again locally. The longer-term experience below remains a proposal. User outcomes are still open questions.
+The **0.1.0a10 local preview** supports [turning an idea into a product brief](docs/discovery.md#english), [handoff and progress tracking](docs/usage.md#english), and [testing a lesson in another project](docs/transfer.md#english). After a brief changes, handoff highlights requirements mapped only to old test IDs and shows the counterexamples to try. You can [record the files you verified](docs/usage.md#verify-delivery-files). [Require a specific test to read the delivery file](docs/usage.md#require-a-test-to-read-the-delivery-file) to catch checks of a backup. When you [switch to a fresh checkout at the same commit](docs/usage.md#resume-in-a-new-checkout), preview the goal, decision and roles without creating a task. Apply the handoff when ready and verify again locally. The longer-term experience below remains a proposal. User outcomes are still open questions.
 
 I like the name because it captures three things we want to do.
 
