@@ -65,7 +65,7 @@ def test_modes_survive_revision(project):
     released = cli(project, "handoff", "auto", "--handback", "已核实用户交回界面")
     assert not released["handoff"]["reserve"]
     assert released["status"] == "passed"
-    assert not workflow.review(project, finish=True)["review"]["finished"]  # still missing article
+    assert not workflow.review(project, finish=True)["review"]["finished"]  # still missing retrospective
     history = cli(project, "history")["handoffs"]
     assert [entry["mode"] for entry in history] == ["hybrid", "learning", "auto", "auto", "auto"]
     assert history[0]["stage"] == "t1-r1" and history[-1]["stage"] == "t1-r2"

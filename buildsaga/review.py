@@ -1,8 +1,4 @@
-"""Check a local stage review and its illustrated draft without rewriting either.
-
-The on-disk protocol is documented in skills/buildsaga/references/review.md.
-The reader signs off on meaning. This module checks structure and freshness.
-"""
+"""Independent, read-only checks for private retrospectives and optional articles."""
 
 import hashlib
 from pathlib import Path
@@ -96,10 +92,8 @@ def _check_png(data: bytes) -> None:
     raise ValueError
 
 
-def _sections(text: str) -> dict[str, str]:
+def _outside_fences(text: str):
     # Headings and images inside fenced code examples are not document structure.
-    sections = {}
-    current = ""
     fence = ""
     for line in text.splitlines():
         if fence:
@@ -107,15 +101,23 @@ def _sections(text: str) -> dict[str, str]:
                 fence = ""
         elif match := re.match(r" {0,3}(`{3,}|~{3,})", line):
             fence = match[1]
-        elif line.startswith("## "):
+        else:
+            yield line
+    if fence:
+        raise ValueError
+
+
+def _sections(text: str) -> dict[str, str]:
+    sections = {}
+    current = ""
+    for line in _outside_fences(text):
+        if line.startswith("## "):
             current = line[3:].strip()
             if current in sections:
                 raise ValueError
             sections[current] = []
         elif current and line.strip():
             sections[current].append(line.strip())
-    if fence:
-        raise ValueError
     return {key: "\n".join(lines) for key, lines in sections.items()}
 
 
@@ -124,49 +126,46 @@ def _content(text: str) -> bool:
     return bool(re.search(r"\w", text) and not _PLACEHOLDER.fullmatch(text))
 
 
-def _article(base: Path, gaps: list[str]) -> str | None:
-    data = _read(base, "article.md")
-    text = data.decode("utf-8")
-    if re.search(r"<(?:script|iframe|img|object|embed)\b|javascript:|file://", text, re.I):
-        raise ValueError
-    sections = _sections(text)
+def check_article(path: Path) -> dict:
+    """Fingerprint an explicitly selected Markdown file and its inline local images."""
+    gaps = []
+    try:
+        if path.suffix.lower() != ".md" or path.parent.is_symlink():
+            raise ValueError
+        data = _read(path.parent, path.name)
+        text = "\n".join(_outside_fences(data.decode("utf-8")))
+        if not _content(text) or re.search(
+            r"<(?:script|iframe|img|object|embed)\b|javascript:|file://", text, re.I
+        ):
+            raise ValueError
+    except (OSError, ValueError):
+        return {"article_digest": None, "gaps": ["无法核实 Markdown，请检查文件、格式与隐私"]}
+
     digest = hashlib.sha256(hashlib.sha256(data).digest())
-    for label, target in (("项目图解", "技术讲解"), ("技术讲解", "项目图解")):
-        body = sections.get(label, "")
-        prose = re.sub(r"!?\[[^\]\n]*\]\([^)]*\)|^#+ .*", "", body, flags=re.M)
-        if not _content(prose):
-            gaps.append(f"{label}缺少正文")
-        if not re.search(r"(?<!!)\[[^\]\n]+\]\(#" + target + r"\)", body):
-            gaps.append(f"{label}缺少指向{target}的链接")
-        images = _IMAGE.findall(body)
-        if not images or len(images) != body.count("!["):
-            gaps.append(f"{label}需有本地配图和替代文本")
-        for alt, name in images:
-            try:
-                if not _content(alt):
-                    raise ValueError
-                raw = _read(base, name)
-                if name.lower().endswith(".svg"):
-                    _check_svg(raw)
-                elif name.lower().endswith(".png"):
-                    _check_png(raw)
-                else:
-                    raise ValueError
-                digest.update(hashlib.sha256(raw).digest())
-            except (OSError, ValueError, ElementTree.ParseError):
-                gaps.append(f"{label}配图或替代文本无效，检查相对路径、文件内容与隐私")
-    return None if gaps else digest.hexdigest()
+    images = _IMAGE.findall(text)
+    if len(images) != text.count("!["):
+        gaps.append("请用带替代文本的行内图片和本地相对路径")
+    for index, (alt, name) in enumerate(images, 1):
+        try:
+            if not _content(alt):
+                raise ValueError
+            raw = _read(path.parent, name)
+            if name.lower().endswith(".svg"):
+                _check_svg(raw)
+            elif name.lower().endswith(".png"):
+                _check_png(raw)
+            else:
+                raise ValueError
+            digest.update(hashlib.sha256(raw).digest())
+        except (OSError, ValueError, ElementTree.ParseError):
+            gaps.append(f"第 {index} 张图无法核实，请检查路径、替代文本、格式与隐私")
+    return {"article_digest": None if gaps else digest.hexdigest(), "gaps": gaps}
 
 
 def check_review(local: Path, stage: str, *, evidence: str) -> dict:
     """Report gaps and a resumable action only for a complete, current review."""
     base = review_dir(local, stage)
     gaps = []
-    try:
-        article = _article(base, gaps)
-    except (OSError, ValueError):
-        article = None
-        gaps.append("article.md 缺失、格式错误或疑含隐私")
     follow_up = ""
     digest = None
     try:
@@ -181,12 +180,12 @@ def check_review(local: Path, stage: str, *, evidence: str) -> dict:
         follow_up = sections.get("下一步", "")
         if not all(key in follow_up for key in ("负责人", "时机", "反例", "回退")):
             gaps.append("下一步需说明负责人、复验时机、反例和回退条件")
-        signed, _, notes = sections.get("审读", "").partition("\n")
-        verdict, _, findings = notes.partition("\n")
-        if signed != article or verdict not in {"AI 通过", "人工 通过"} or not _content(findings):
-            gaps.append("审读需对应当前图文指纹，记录试读者、结论和发现")
         if not gaps:
-            digest = hashlib.sha256(data + article.encode()).hexdigest()
+            # a11 and earlier hashed the review plus the article fingerprint
+            # already recorded inside it. Preserve that receipt without reading a draft.
+            signed = sections.get("审读", "").partition("\n")[0]
+            legacy = signed.encode() if re.fullmatch("[a-f0-9]{64}", signed) else b""
+            digest = hashlib.sha256(data + legacy).hexdigest()
     except (OSError, ValueError):
         gaps.append("review.md 缺失、格式错误或疑含隐私")
     return {
@@ -194,6 +193,6 @@ def check_review(local: Path, stage: str, *, evidence: str) -> dict:
         "complete": not gaps,
         "gaps": gaps,
         "follow_up": "" if gaps else follow_up,
-        "article_digest": article,
+        "article_digest": None,  # Compatibility with earlier JSON clients.
         "digest": digest,
     }

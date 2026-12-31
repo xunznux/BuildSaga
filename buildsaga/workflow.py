@@ -307,7 +307,7 @@ def resume(root: Path, *, progress=False) -> dict:
         handover = store.current_handoff(db, plan["task"])
         if status == "passed":
             action = ("本阶段已收尾，可用 plan 建立下一项任务" if review["finished"]
-                      else "核实需求覆盖和反例，运行 review 完成复盘与图文稿")
+                      else "核实需求覆盖和反例，运行 review 完成阶段复盘")
             if handover["reserve"]:
                 action = "按约定等待人工交还，再核对现场并收尾"
         if handover["block"]:

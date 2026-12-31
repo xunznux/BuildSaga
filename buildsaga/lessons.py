@@ -39,7 +39,7 @@ def export(root, stage, case, method, boundary, counterexample):
     with store.database(root) as db:
         runs = store.attempts(db, stage) if db else []
         if not runs or not closing.inspect_review(root, db, stage, runs[-1]["run_id"])["finished"]:
-            raise ValueError("来源阶段未收尾，或原始证据与审读记录不再匹配")
+            raise ValueError("来源阶段未收尾，或原始证据与复盘记录不再匹配")
         result = runs[-1]["result"]
         if not result or not result["passed"] or result["cases"].get(case) != "passed":
             raise ValueError("所选用例须在已收尾阶段的必测清单中通过")

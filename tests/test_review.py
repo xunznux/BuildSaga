@@ -1,5 +1,4 @@
-import struct
-import zlib
+import hashlib
 
 import pytest
 
@@ -8,24 +7,6 @@ from buildsaga.review import check_review, review_dir
 
 STAGE = "t1-r1"
 RUN = "0123456789abcdef" * 2
-ARTICLE = """# 为什么还要看原账单？
-
-## 项目图解
-
-账本只剩两笔，看不到缺失的第三笔。拿原单核对才知道少了哪一笔。
-
-![从三笔变成两笔](assets/flow.svg)
-
-[核对的实现](#技术讲解)
-
-## 技术讲解
-
-把输入中的 C 拿掉再跑，查重没有比较原始清单，所以两项检查仍然通过。
-
-![输入有三项而输出只有两项](assets/data.png)
-
-[回到原单核对](#项目图解)
-"""
 RETRO = """## 保留
 保留查重，可以定位重复写入。
 ## 纠偏
@@ -35,23 +16,7 @@ RETRO = """## 保留
 缺 C 时只有新加的第三项检查会失败。
 ## 下一步
 负责人是测试工程师，复验时机是下次导入。用重复入账作反例，若漏检则回退。
-## 审读
-{digest}
-AI 通过
-图解交代了核对原单的代价，技术部分核对了编号，没有验证金额。
 """
-SVG = '<svg xmlns="http://www.w3.org/2000/svg"><text y="12">A B C</text></svg>'
-
-
-def png():
-    def chunk(tag, data):
-        return (struct.pack(">I", len(data)) + tag + data
-                + struct.pack(">I", zlib.crc32(tag + data)))
-
-    return (b"\x89PNG\r\n\x1a\n"
-            + chunk(b"IHDR", struct.pack(">IIBBBBB", 2, 1, 8, 2, 0, 0, 0))
-            + chunk(b"IDAT", zlib.compress(b"\x00\xff\x00\x00\x00\x00\xff"))
-            + chunk(b"IEND", b""))
 
 
 def inspect_stage(local):
@@ -61,13 +26,7 @@ def inspect_stage(local):
 @pytest.fixture
 def draft(tmp_path):
     base = review_dir(tmp_path, STAGE, create=True)
-    (base / "assets").mkdir()
-    (base / "assets/data.png").write_bytes(png())
-    (base / "assets/flow.svg").write_text(SVG)
-    (base / "article.md").write_text(ARTICLE)
-    first = inspect_stage(tmp_path)
-    assert first["article_digest"] and not first["complete"]
-    (base / "review.md").write_text(RETRO.format(run=RUN, digest=first["article_digest"]))
+    (base / "review.md").write_text(RETRO.format(run=RUN))
     return base
 
 
@@ -96,57 +55,13 @@ def test_check_is_repeatable_and_bound_to_run(tmp_path, draft):
     assert inspect_stage(tmp_path)["digest"] != result["digest"]
 
 
-@pytest.mark.parametrize("name", ["article.md", "assets/flow.svg"])
-def test_changed_article_requires_fresh_review(tmp_path, draft, name):
-    original = inspect_stage(tmp_path)
-    file = draft / name
-    file.write_text(file.read_text() + "\n")
-    result = inspect_stage(tmp_path)
-    assert result["article_digest"] != original["article_digest"]
-    assert not result["complete"] and any("审读" in gap for gap in result["gaps"])
-
-
 @pytest.mark.parametrize("old,new", [
-    ("## 技术讲解", "### 技术讲解"),
-    ("## 项目图解", "```md\n## 项目图解\n```"),
-    ("#技术讲解)", "#项目图解)"),
-    ("从三笔变成两笔", ""),
-    ("assets/flow.svg", "../flow.svg"),
-    ("assets/flow.svg", "https://example.org/flow.svg"),
-    ("账本只剩两笔", "BUILDSAGA_PRIVATE_CANARY"),
-    ("账本只剩两笔", "/Users/synthetic/example"),
-    ("拿原单核对才知道少了哪一笔。", "<script>alert(1)</script>"),
-])
-def test_incomplete_or_unsafe_draft(tmp_path, draft, old, new):
-    (draft / "article.md").write_text(ARTICLE.replace(old, new))
-    result = inspect_stage(tmp_path)
-    assert not result["complete"] and not result["article_digest"]
-
-
-@pytest.mark.parametrize("bad", [
-    "", "<svg/>", "bad", SVG.replace("<text", '<text onclick="f()"'),
-    SVG.replace("</svg>", "<script>alert(1)</script></svg>"),
-    SVG.replace("</svg>", '<image href="file:///private/image" /></svg>'),
-])
-def test_invalid_svg(tmp_path, draft, bad):
-    (draft / "assets/flow.svg").write_text(bad)
-    assert not inspect_stage(tmp_path)["article_digest"]
-
-
-@pytest.mark.parametrize("bad", [b"", b"not a png", png()[:-4], png().replace(b"IDAT", b"XXXX")])
-def test_invalid_png(tmp_path, draft, bad):
-    (draft / "assets/data.png").write_bytes(bad)
-    assert not inspect_stage(tmp_path)["article_digest"]
-
-
-@pytest.mark.parametrize("old,new", [
-    ("AI 通过", "AI 未通过"),
     ("复验时机", "时间"),
     ("保留查重，可以定位重复写入。", "TODO"),
     (RUN, ""),
     ("负责人", "BUILDSAGA_PRIVATE_CANARY"),
 ])
-def test_review_requires_evidence_followup_and_explicit_readthrough(tmp_path, draft, old, new):
+def test_review_requires_evidence_and_followup(tmp_path, draft, old, new):
     file = draft / "review.md"
     file.write_text(file.read_text().replace(old, new))
     result = inspect_stage(tmp_path)
@@ -154,10 +69,10 @@ def test_review_requires_evidence_followup_and_explicit_readthrough(tmp_path, dr
 
 
 def test_linked_paths_refused(tmp_path, draft):
-    file = draft / "assets/flow.svg"
+    file = draft / "review.md"
     file.rename(tmp_path / "outside")
     file.symlink_to(tmp_path / "outside")
-    assert not inspect_stage(tmp_path)["article_digest"]
+    assert not inspect_stage(tmp_path)["complete"]
     with pytest.raises(ValueError):
         review_dir(tmp_path, "../outside", create=True)
     (tmp_path / "reviews/other").symlink_to(draft)
@@ -179,31 +94,25 @@ def test_review_survives_new_sessions_and_rechecks_edits(tmp_path):
     initial = workflow.review(project)
     assert not initial["review"]["complete"]
     path = project / initial["review"]["path"]
-    (path / "assets").mkdir()
-    (path / "assets/flow.svg").write_text(SVG)
-    (path / "assets/data.png").write_bytes(png())
-    article = path / "article.md"
-    article.write_text(ARTICLE, encoding="utf-8")
-    digest = workflow.review(project)["review"]["article_digest"]
-    assert digest
     assert not workflow.review(project, finish=True)["review"]["finished"]
-    assert article.read_text(encoding="utf-8") == ARTICLE
-
     review = path / "review.md"
-    review.write_text(RETRO.format(run=checked["run_id"], digest=digest), encoding="utf-8")
+    text = RETRO.format(run=checked["run_id"]) + "## 写作素材\n待核对重试成本。\n"
+    review.write_text(text)
     for _ in range(2):
         finished = workflow.review(project, finish=True)
         assert finished["review"]["finished"]
     assert "反例" in finished["followups"][0]["follow_up"]
 
-    article.write_text(ARTICLE + "人工修订\n", encoding="utf-8")
+    article = path / "article.md"
+    article.write_text("人工修订\n![缺图](missing.svg)\n")
+    assert workflow.resume(project)["review"]["finished"]
+    review.write_text(text + "修订复盘\n")
     assert not workflow.resume(project)["review"]["finished"]
     with pytest.raises(ValueError, match="收尾"):
         workflow.make_plan(project, "新任务", required, "新目标")
     assert workflow.resume(project)["status"] == "passed"
-    assert article.read_text(encoding="utf-8").endswith("人工修订\n")
-    # Restoring exactly the reviewed content restores the sign-off.
-    article.write_text(ARTICLE, encoding="utf-8")
+    review.write_text(text)
+    assert article.read_text().startswith("人工修订")
     new = workflow.make_plan(project, "检查重复写入", required, "上次复盘")
     assert new["stage"] == "t2-r1" and new["followups"] == finished["followups"]
     for _ in range(2):
@@ -249,12 +158,7 @@ def test_old_followups_need_a_decision_in_each_new_task(tmp_path):
         workflow.make_plan(project, goal, [item], "交付")
         checked = workflow.check(project)
         path = project / workflow.review(project)["review"]["path"]
-        (path / "assets").mkdir()
-        (path / "assets/flow.svg").write_text(SVG)
-        (path / "assets/data.png").write_bytes(png())
-        (path / "article.md").write_text(ARTICLE)
-        digest = workflow.review(project)["review"]["article_digest"]
-        (path / "review.md").write_text(RETRO.format(run=checked["run_id"], digest=digest))
+        (path / "review.md").write_text(RETRO.format(run=checked["run_id"]))
 
     prepare("初始")
     assert workflow.review(project, finish=True)["review"]["finished"]
@@ -292,11 +196,10 @@ def test_handoff_after_reopening_does_not_lose_previous_review(tmp_path, draft):
     retro = base / "review.md"
     retro.write_text(retro.read_text().replace(RUN, first["run_id"]))
     assert workflow.review(root, finish=True)["review"]["finished"]
-    article = base / "article.md"
-    original = article.read_text()
-    article.write_text(original + "编辑中")
+    original = retro.read_text()
+    retro.write_text(original + "编辑中")
     workflow.handoff(root, "hybrid", reserve="index.html", until="交回页面")
-    article.write_text(original)
+    retro.write_text(original)
     with pytest.raises(ValueError, match="交还"):
         workflow.make_plan(root, "新任务", required, "通知")
     workflow.handoff(root, "auto", handback="人工交回")
@@ -306,3 +209,18 @@ def test_handoff_after_reopening_does_not_lose_previous_review(tmp_path, draft):
     assert state["status"] == last["status"] == "failed"
     row = workflow.resume(root, progress=True)["timeline"][0]
     assert row["run_id"] == last["run_id"] and row["reviewed_run_id"] == first["run_id"]
+
+
+def test_legacy_review_survives_article_edits(tmp_path, draft):
+    # Through a11 a completed stage hashed review bytes plus the signed article digest.
+    signed = "a" * 64
+    retro = draft / "review.md"
+    text = RETRO.format(run=RUN) + f"## 审读\n{signed}\nAI 通过\n双向复验。\n"
+    retro.write_text(text)
+    old = hashlib.sha256(text.encode() + signed.encode()).hexdigest()
+    for change in (None, "人工改稿", "BUILDSAGA_PRIVATE_SAMPLE"):
+        if change:
+            (draft / "article.md").write_text(change)
+        assert inspect_stage(tmp_path)["digest"] == old
+    retro.write_text(text.replace("双向复验", "改写记录"))
+    assert inspect_stage(tmp_path)["digest"] != old

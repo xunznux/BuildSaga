@@ -53,19 +53,10 @@ def source(tmp_path_factory):
     assert checked["status"] == "passed"
     cli(project, *EXPORT, code=2)  # passing tests alone cannot authorize an export
     folder = project / workflow.review(project)["review"]["path"]
-    (folder / "rows.svg").write_text(
-        '<svg xmlns="http://www.w3.org/2000/svg"><text y="12">1 2</text></svg>'
-    )
-    (folder / "article.md").write_text(
-        "## 项目图解\n原单两笔。\n![两笔原单](rows.svg)\n[核对过程](#技术讲解)\n"
-        "## 技术讲解\n检查读回结果。\n![检查两行](rows.svg)\n[回到原单](#项目图解)\n"
-    )
-    digest = workflow.review(project)["review"]["article_digest"]
     (folder / "review.md").write_text(
         "## 保留\n核对原单。\n## 纠偏\n检查遗漏。\n"
         f"## 证据\n{checked['run_id']}\n两笔都在。\n"
         "## 下一步\n负责人在重试时机用漏记反例检查，退步则回退。\n"
-        f"## 审读\n{digest}\nAI 通过\n两张图对应同一输入。\n"
     )
     assert workflow.review(project, finish=True)["review"]["finished"]
     return project, folder
@@ -134,13 +125,15 @@ def test_export_needs_a_reviewed_case(source, lesson):
     assert cli(project, *EXPORT) == lesson
     cli(project, *EXPORT[:3], "test_app.py::test_missing", *EXPORT[4:], code=2)
     cli(project, *EXPORT[:-1], "BUILDSAGA_PRIVATE_SAMPLE", code=2)
-    article = folder / "article.md"
-    old = article.read_text()
+    (folder / "article.md").write_text("改稿未审")
+    assert cli(project, *EXPORT) == lesson
+    review = folder / "review.md"
+    old = review.read_text()
     try:
-        article.write_text(old + "改稿未审\n")
+        review.write_text(old + "改稿未审\n")
         cli(project, *EXPORT, code=2)
     finally:
-        article.write_text(old)
+        review.write_text(old)
 
 
 def test_rejects_ambiguous_or_modified_lessons(target, lesson):

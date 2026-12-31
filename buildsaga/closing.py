@@ -1,4 +1,4 @@
-"""Link the Skill's reader review to one test attempt and retrieve follow-ups."""
+"""Link the private retrospective to one test attempt and retrieve follow-ups."""
 
 from . import store
 from .review import check_review, review_dir
@@ -15,7 +15,7 @@ def inspect_review(root, db, stage, run_id, *, create=False):
         record and record["run_id"] == run_id and record["digest"] == report["digest"]
     )
     if record and not report["finished"]:
-        report["gaps"].append("上次收尾后运行或材料有变，需重新审读并确认")
+        report["gaps"].append("上次收尾后运行或复盘有变，需重新核对并确认")
     if not report["finished"]:
         # A deferral must be reconsidered in the next task. Revising the
         # current task does not invalidate an already recorded explanation.
