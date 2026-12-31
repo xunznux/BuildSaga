@@ -155,7 +155,8 @@ buildsaga handoff auto --handback "编辑者已交还，页面修改已核对"
 
 - 需求变动用 `revise`，参数与 `plan` 相同，另加 `--reason`。保留所有旧必测项，新版本另行核验。用 `history` 查以前的计划、运行、复盘和复验决定。
 - 首次失败后最多再修两轮。相同条件连续两次同样失败会提前暂停。仅当有新依据或额外预算时，在新假设之外加 `--reopen "恢复理由"` 追加一次。
-- 用 `review` 创建本地阶段目录，查看运行号和缺口。按[写作与审读说明](../skills/buildsaga/references/review.md)准备内部复盘、中文图文稿和图源，审读后运行 `review --finish`。程序验证文件、关联和变更，内容由 Codex 或人审读。完成后可建立下一项任务，用 `revisit t1-r1 kept --evidence "反例与实测结果"` 记录复验。结论也可为 `reverted` 或 `deferred`。
+- 用 `buildsaga review` 准备目录，查看运行号和缺口。按[复盘指南](../skills/buildsaga/references/review.md)写好 `review.md`，可附「写作素材」。用 `buildsaga review --finish` 确认收尾。无须博客、配图或文章签认。进入后续任务，用 `revisit t1-r1 kept --evidence "反例与实测结果"` 记录复验，也可选 `reverted` 或 `deferred`。
+- 需要写作时，按[独立指南](../skills/buildsaga/references/blog.md)组织图文。用 `buildsaga article path/to/post.md` 只读检查指定 Markdown 和行内本地 PNG、SVG，路径相对当前目录或 `-C`。无需 Git 或任务。文件问题退出 1，通过时给出 `article_digest`。普通链接、内容质量和完整脱敏仍需另查。旧收尾保留原复盘即可，复盘 JSON 中的 `article_digest` 现为 null。旧客户端不认识仅含复盘的收尾，请统一使用新版本。
 
 [跨项目验证指南](transfer.md#中文)介绍如何使用 `lesson` 和 `adopt` 将检查方法与另一仓库中的失败和修正记录关联。首次采用将目标库升级到 v3。
 
@@ -320,7 +321,8 @@ Before sign-off, use `revisit` to record a result or a reason to defer each prev
 
 - To revise a goal, use `revise` with the same arguments as `plan`, plus `--reason`. Retain all existing required tests and verify the new revision. Use `history` to inspect plans, attempts, reviews and follow-ups.
 - Two repair attempts are allowed after an initial failure. The same failure twice under unchanged conditions pauses retries early. Only with new evidence or additional authorization, add `--reopen "Reason to resume"` alongside a fresh hypothesis to allow one more attempt.
-- Use `review` to prepare the local stage directory and see the run ID and gaps. Follow the [writing and review instructions](../skills/buildsaga/references/review.md) for the private retrospective, illustrated Chinese article and figures. Codex or a person reviews the content. Run `review --finish` to check files, evidence and freshness. Start a new plan and record the result of a previous improvement with `revisit t1-r1 kept --evidence "Counterexample and result"`. Other outcomes are `reverted` and `deferred`.
+- Run `buildsaga review` for the directory, run ID and gaps. Write `review.md` following the [retrospective guide](../skills/buildsaga/references/review.md). Writing notes are optional. Run `buildsaga review --finish` to close the stage without requiring a post, figures or editorial approval. In the next task, record a result with `revisit t1-r1 kept --evidence "Counterexample and result"`. Other outcomes are `reverted` and `deferred`.
+- For a post, use the separate [writing guide](../skills/buildsaga/references/blog.md). Run `buildsaga article path/to/post.md` to inspect Markdown and local inline PNG or SVG files without writing anything. Paths are relative to the current directory or `-C`. No Git repository or task is needed. File issues produce exit 1. Success returns an `article_digest`. Check ordinary links, meaning and sensitive information separately. Keep old retrospectives intact. The review JSON now leaves `article_digest` null. Use the new client consistently, as old clients require an article for sign-off.
 
 See [cross-project verification](transfer.md#english) for `lesson` and `adopt`, and how to link a method with a failure and a fix in another repository. First adoption upgrades the target store to v3.
 

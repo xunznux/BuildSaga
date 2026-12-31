@@ -49,34 +49,23 @@
 
 > **BuildSaga**　我回看了最初的两条自动检查。把 C 从结果里拿掉，「编号不重复」和「同额的 A、B 都在」依然通过。人工逐笔核对能发现这种遗漏。我会保留原检查，把逐笔核对也加进自动测试，再用缺 C 和完整的两份样本复验。
 
-每次收尾都会留下两份本地材料。**内部复盘**记录证据、纠偏、保留的优点和复验时机。**中文博客草稿**围绕本阶段的一项发现，分别为想了解项目和想动手验证的读者提供讲解。公开发布另行决定。
+每次收尾留一份**内部复盘**。记录本次运行的证据、纠偏、要保留的做法和下次复验的条件。有写作价值的发现，可附在「写作素材」里。多个阶段的材料可以合写一篇，也可以只留在本地供下次研发使用。
 
 下一阶段开始时会接回这些改进，结束时报告效果。如果新做法增加了负担却没有改善结果，可以撤销。还没碰到合适的验证场景，就保留为待验证。
 
 ### 一篇技术博客要让读者看懂什么
 
-一份草稿分为[项目图解](#项目图解)和[技术讲解](#技术讲解)。两部分围绕同一个案例，各自讲清问题和结论。读者可以任选一部分，也可以从某个设计决定跳到对应的实现，再回看它影响了哪一步。
+当一项发现能帮某类读者做出具体判断，有实现或实验支撑，也能讲出与旧文不同的内容时，再按[技术博客指南](../skills/buildsaga/references/blog.md)独立成文。全景导览提供[项目图解](#项目图解)和[技术讲解](#技术讲解)两个互链入口。讲一个机制可以沿一次状态变化深挖，写决策复盘可以从一组与预期相反的数据开始。
 
 #### 项目图解
 
-第一次了解项目的人，最想知道的可能是「导入中断后，我怎么知道账对上了？」用一张业务流程图从交给工具的原账单讲到重试后看到的核对结果。再放大其中的分工，说明负责记账的部分怎样处理已经写过的交易，负责核对的部分为什么还要读一遍原账单。
-
-假设原单有三笔，重试后只记了两笔。只翻账本，看不见重复的消费，也看不出第三笔曾经存在。多做一次原单核对，才能告诉用户少了哪一笔。读到这里，即使不会编程，也能判断省掉这一步有什么风险。想知道怎样让检查发现这笔遗漏，可以继续看[技术讲解](#技术讲解)。
+以 BuildSaga 自身为例。换一位助手只说「继续」，它怎样知道昨天哪些结果还算数？图里画清开发者约定验收目标，助手把目标和检查项交给本地工具，工具留下实际结果。改过文件后，新助手拿到的是变化清单和上次结果。它得先看你改了什么，再判断怎样复验。读者可以从这里跳到[变化如何影响验收](#技术讲解)。
 
 #### 技术讲解
 
-准备调试或复用方案的开发者，可以从「为什么缺了 C，两条测试还会通过？」直接开始。先交代三笔交易的输入和缺 C 的结果，再沿[原单核对](#项目图解)这一步，找到对应版本的代码入口、关键调用和参与比较的数据。下表展示计划中的导入器适合怎样讲解。
+同一个问题可以沿 `resume` 追踪。工具从本地记录库取出当前计划和最近一次运行，再比较工作区。昨天已通过的用例仍可查，现场变化时状态为 `stale`，进度里本次有效通过数归零。画出「上次保存的结果」和「今天读到的状态」两条数据路径，给出改变其中一个文件前后的实测值。回到[原来的交接步骤](#项目图解)，读者就知道为什么只看那份旧报告不够。
 
-| 图解 | 读者要弄清的问题 | 账单案例中画什么 |
-| --- | --- | --- |
-| 架构图 | 哪些组件负责写入，谁来核对？ | 导入器把记录写到账本。核对程序分别读取原始账单和账本，避免只看写入结果。 |
-| 流程图 | 中断和失败后怎么走？ | 写入 A 后中断。重试两次，每次都核对编号和出现次数。发现差异就列出明细，两次都匹配才通过。 |
-| 数据流转图 | 哪条数据在哪一步出现差异？ | 从原始账单按编号提取 A、B、C，与账本中的 A、B 比对，差异报告列出缺失的 C。 |
-| 示例图 | 哪个反例能区分两种检查？ | 并排展示完整和缺 C 的结果。原两项检查都通过，新增的编号比对只在缺 C 时失败。 |
-
-图旁要解释改变结果的那一步。查重只读取已写入的编号，另一项检查只找 A 和 B。加入原始编号清单后，C 的缺失才会触发失败。给出环境、关键代码、输入、复验步骤和预期输出，让读者能分别跑通完整样本和反例。即使编号全部相符，金额仍可能写错，这也是文章应交代的验证边界。
-
-图解可以合并，也可按问题改用时序图、状态图或实测对比图。调研和设计阶段还没有实现时，技术讲解展示判断依据、备选方案和能推翻当前选择的验证方法。区分计划、模拟与实测。
+用架构图解释职责和边界，用时序图追一次交接，用实测图展示不同选择的代价。选能回答读者疑问的图，附可核对的版本、关键代码和最短操作。区分设计、模拟与实测。
 
 ### 下一个项目，检验学到了什么
 
@@ -104,9 +93,9 @@
 | 2 · 从问题到本地产品 | 从模糊问题出发，走完选题、设计、开发、需求变化和本地交付。 | 用真实界面、服务和数据库重放账单案例。故意漏跑、跳过或让关键测试失败，都不能报告全部通过。 |
 | 3 · 把经验用到别处 | 在独立库存项目中试用前面阶段留下的检查方法。 | 先用错误实现触发失败，修复后通过，并明确哪些原有业务规则不能照搬。 |
 
-**每个阶段都要验收复盘。** 从第一阶段起，能追溯一项决定的依据，找到独立草稿，并在下一阶段找回尚待验证的改进。重复收尾不生成重复稿，也不覆盖人工修改。
+**每个阶段都要验收复盘。** 能追溯决定和运行证据，下一阶段能找回待复验的改进。重复收尾保留人工修改。没有文章也可以开始新任务。
 
-**从第一阶段起，分别试读两部分。** 只读项目图解，能说清分工并预测省掉核对的后果。直接读技术讲解，能定位漏检原因并复验。再沿同一步骤往返，核对样本、结论和限制。手机和桌面上图示都要清晰，配有替代文本。缺一部分、跳转错位、缺图或空图、图文冲突、实测无法复现时，标明待补位置。保留另一部分的有效内容，分别报告工程、复盘和草稿的状态。
+**有选题时独立验稿。** 先让陌生读者复述产品解决的问题，指出哪条结论值得带走。再核实实现、取舍、反例和图文对应，检查手机与桌面的可读性。工程结果、复盘和文章分开报告，发布另行决定。
 
 三个阶段合起来才是首版目标。首版在本地工作区里一次推进一项任务，支持有明确范围的公开资料调研和可复现的本地交付。多平台持续采集、全天候执行、生产环境自动部署和团队控制台留待后续验证。
 
@@ -165,34 +154,23 @@ Whenever a stage yields a result, from a research finding or design decision to 
 
 > **BuildSaga**　I revisited our first two automated checks. With C removed, the IDs were still unique, and A and B were both present. Comparing each record by hand would catch the omission. I’ll keep both checks, automate the full comparison, and rerun it with C missing and with all three records present.
 
-Each stage produces two local documents. A **private retrospective** records the evidence, what to keep or change, and when to check the effects. A **blog draft in Chinese** explains one finding from the stage for both newcomers and readers who want to test it themselves. Publication is a separate decision.
+Each stage leaves a **private retrospective** with evidence, decisions, corrections and a follow-up. Add optional writing notes when a finding merits further attention. Findings from several stages may support a single article or stay private for the next project.
 
 The next stage picks up these changes at the start and reports their effects at the end. A change that adds work without improving results can be rolled back. If the right test hasn’t come up yet, the result stays open.
 
 ### What readers should learn from a technical post
 
-Each draft has two parts, an [illustrated project overview](#illustrated-project-overview) and a [technical deep dive](#technical-deep-dive). Both tell a complete story using the same case. Readers can start with either part, follow a design decision to its implementation, and jump back to see which step it affects.
+Use the [writing guide](../skills/buildsaga/references/blog.md) when a finding can help a reader make a decision, adds something new and has evidence behind it. A project tour connects an [illustrated project overview](#illustrated-project-overview) to a [technical deep dive](#technical-deep-dive). A mechanism study might follow one state change. A retrospective might lead with an unexpected measurement.
 
 #### Illustrated project overview
 
-Someone new to the project might ask, “After an interrupted import, how do I know my accounts balance?” A workflow diagram follows the original statement through a retry to the result the user sees. Zoom in on how the importer handles payments it has already recorded and why the part that checks its work needs to read the statement again.
-
-Say the statement lists three payments and the ledger contains only two. Looking at the ledger alone, you can see that nothing appears twice. You can’t tell that a third payment ever existed. Checking against the original takes another pass, but it lets the tool tell you which payment is missing. Readers can understand that trade-off without reading code. The [technical deep dive](#technical-deep-dive) shows how a check could catch the omission.
+Take BuildSaga itself. When you say “continue” to a new assistant, how can it tell whether yesterday’s results still count? Show how the developer sets a goal, the assistant records it with required checks and the local tool keeps the results. After an edit, the next assistant gets both a list of changes and the earlier results. It needs to inspect those changes before deciding what to verify. Follow [the effect of an edit](#technical-deep-dive) into the implementation.
 
 #### Technical deep dive
 
-Developers debugging or adapting the design can start with “Why do both tests pass when C is missing?” Restate the three payments and the result missing C. Then connect [the reconciliation step](#illustrated-project-overview) to the relevant code version, entry point, calls, and data being compared. Here’s how a post about the proposed importer could do that.
+Follow the same handoff through `resume`. It reads the current plan and latest run from local storage and compares the workspace with the recorded snapshot. Yesterday’s passing cases remain visible. When the snapshot changes, the status becomes `stale` and progress counts zero currently verified cases. Trace the stored results and the current status separately. Compare actual output before and after a single edit. Return to [the handoff](#illustrated-project-overview) to see why the old report alone is insufficient.
 
-| Illustration | Reader’s question | What to show in the statement example |
-| --- | --- | --- |
-| Architecture diagram | Which component writes the records, and which verifies them? | The importer writes to the ledger. The verifier reads both the original statement and the ledger so it can check the result against an independent source. |
-| Flowchart | What happens after an interruption or a failed check? | Interrupt the import after writing A. Retry twice, comparing IDs and counts after each retry. Report any differences. Both comparisons must pass. |
-| Data flow diagram | Where do the records diverge? | Extract IDs A, B, and C from the statement. Compare them with A and B in the ledger. The report lists C as missing. |
-| Illustrated example | Which case exposes the difference between checks? | Show the complete ledger and the one missing C side by side. Both pass the original two checks. Only the ledger missing C fails the new ID comparison. |
-
-Explain the decisive step next to the diagram. The uniqueness check reads only the IDs in the ledger. The other test looks for A and B. Comparing against the original list of IDs finally exposes the missing C. Provide the environment, key code, inputs, steps, and expected outputs so readers can reproduce both cases. State the limit, too. Even if every ID matches, an amount could still be wrong.
-
-Combine diagrams where useful or choose a sequence diagram, state diagram, or measurement chart. During research and design, before an implementation exists, use the deep dive to explain the evidence, alternatives, and a test that could change the decision. Distinguish plans, simulations, and measurements.
+Choose diagrams for the question at hand. An architecture diagram can show boundaries, a sequence diagram can trace a handoff and measured comparisons can show costs. Include the version, decisive code and a short way to reproduce the result. Distinguish plans, simulations and observations.
 
 ### Test the lesson on the next project
 
@@ -220,9 +198,9 @@ A single Codex skill guides research, design, coding, and explanation. A small l
 | 2 · Deliver locally | Take a rough problem through discovery, design, implementation, a change of requirements, and delivery. | Replay the statement example through a real interface, service, and database. Missing, skipped, or failing required tests must prevent an all-clear. |
 | 3 · Apply a lesson elsewhere | Try a check from an earlier stage in a separate inventory project. | Demonstrate a failure on a deliberately faulty implementation, pass after the fix, and identify which business rules cannot transfer. |
 
-**Review every stage from the first one onward.** A reader should be able to trace a decision to its evidence, find the standalone draft, and recover pending improvements in the next stage. Repeating the review must preserve human edits and avoid duplicate drafts.
+**Review every stage.** Trace the decision to the run and recover pending improvements in the next stage. Preserve human edits across repeated reviews. A new task can start without an article.
 
-**Test both reading paths from the first stage.** The overview alone should let readers explain the division of work and predict what happens if reconciliation is skipped. The deep dive alone should let them locate and reproduce the missed check. Follow links both ways and compare the samples, conclusions, and limits. Diagrams must be legible on phones and desktops and include alt text. Flag missing sections, wrong links, missing or empty diagrams, conflicting claims, and results that can’t be reproduced. Keep valid work in the other part. Report engineering results, the retrospective, and the blog draft separately.
+**Review articles separately.** Ask newcomers to explain what the product solves and what they would take away. Verify the implementation, trade-offs, counterexamples, diagrams and readability on phones and desktops. Report engineering, retrospective and editorial results separately. Publication is a separate decision.
 
 All three stages make up the first release. Start with one active task at a time in a local workspace, focused public research, and reproducible local delivery. Continuous data collection, unattended background work, automated production deployments, and a team dashboard can wait.
 

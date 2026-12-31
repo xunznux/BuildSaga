@@ -63,7 +63,7 @@ uv run --locked --extra test python examples/handoff.py
 
 **每个阶段都回头看一次。** BuildSaga 会先停下来，对照最初的目标和实际结果，检查当初的决定是否还合适。有效的做法留下，走偏的地方及时改，下一阶段再检查改动有没有用。
 
-**把这次发现讲给不同的读者。** 除了内部复盘，你还会得到一份中文博客草稿。想了解产品怎样运作，可以读[项目图解](docs/product.md#项目图解)，跟着一张账单看为什么重试后还得拿原单核对。想弄清检查为什么会漏掉问题，可以直接读[技术讲解](docs/product.md#技术讲解)，试着拿掉一笔交易，看看哪些检查能发现它。
+**把经验留给下一个项目。** 每个阶段都做内部复盘，值得深入的发现可以跨阶段积累。写产品导览时，[项目图解](docs/product.md#项目图解)讲清谁负责哪一步，[技术讲解](docs/product.md#技术讲解)带你查明为什么改动一个文件就会让旧结果过期。没有文章也能开始下一个任务。
 
 **把这次经验带到下一次创造。** 下次做库存管理时，BuildSaga 可以提醒你试一试，入库单导入到一半中断了，重试会不会多算或漏算一批货？
 
@@ -89,7 +89,7 @@ uv run --locked --extra test python examples/handoff.py
 | 中断与恢复 | `AGENTS.md`、任务记录、`git diff` | 新会话读取协作规则，核对代码改动和上次测试结果，从尚未通过的用例继续。 |
 | 测试与验收 | 单元测试、集成测试、Playwright | 模拟写入一半时中断，再从界面重试，逐笔检查是否重复或遗漏。 |
 | 交付与回访 | Docker Compose、CI/CD、健康检查、用户回访 | 复现运行环境，获授权后部署，核实线上版本，再比较用户使用工具前后的对账耗时。 |
-| 复盘与复用 | 回归测试、Markdown 博客草稿、可复用脚本 | 项目图解展示导入与核对怎样配合。技术讲解用架构图、流程图、数据流转图和示例图解释漏检原因，提取库存项目能复用的检查方法。 |
+| 复盘与复用 | 回归测试、内部复盘、可选写作素材 | 留下能触发遗漏的反例，换到库存项目重新定义记录身份。积累到足够证据后，按独立选题写技术文章。 |
 
 [返回中文开头](#中文) · [English](#english)
 
@@ -152,7 +152,7 @@ You can start with a specific request, tell BuildSaga what interests you and how
 
 **Pause at the end of each stage.** BuildSaga would compare the results with your original goal and revisit earlier decisions. Keep what worked, correct what went off course, and check the effects in the next stage.
 
-**Share what you learned.** Alongside the private retrospective, you’d get a blog draft in Chinese. The [illustrated project overview](docs/product.md#illustrated-project-overview) follows a statement through a retry and explains why you still need the original to check the result. Readers who want to investigate a missing payment can go straight to the [technical deep dive](docs/product.md#technical-deep-dive), remove a transaction and see which checks catch it.
+**Keep what you learn.** Each stage gets a private retrospective. A post can draw on findings across several stages. A project tour pairs an [illustrated overview](docs/product.md#illustrated-project-overview) of who does what with a [technical deep dive](docs/product.md#technical-deep-dive) into why changing one file can invalidate earlier results. Writing a post is optional.
 
 **Bring the lesson to the next project.** Later, while building an inventory tool, you could revisit the same failure. If an import stops halfway through, could retrying count a shipment twice or lose it entirely?
 
@@ -178,6 +178,6 @@ Here’s one possible workflow for the statement importer. The tools illustrate 
 | Session recovery | `AGENTS.md`, task records, `git diff` | Read project instructions, check changes against the last test run, and resume with the outstanding cases. |
 | Testing and acceptance | Unit and integration tests, Playwright | Interrupt a write halfway through, retry through the UI, and check each record for duplicates or omissions. |
 | Delivery and follow-up | Docker Compose, CI/CD, health checks, user interviews | Reproduce the environment, deploy with approval, verify the live version, and compare reconciliation times before and after adoption. |
-| Retrospective and reuse | Regression tests, blog drafts in Markdown, reusable scripts | Show how importing and reconciliation work together in the overview. Use architecture diagrams, flowcharts, data flow diagrams, and illustrated examples in the deep dive to explain the missed transaction and identify a check the inventory project can reuse. |
+| Retrospective and reuse | Regression tests, private review, optional writing notes | Keep the counterexample and redefine identity for the inventory project. Develop a post when the evidence answers a distinct reader question. |
 
 [Back to English](#english) · [中文](#中文)
