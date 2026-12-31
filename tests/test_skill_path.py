@@ -18,7 +18,7 @@ def test_skill_path_without_git(tmp_path, monkeypatch, capsys):
     assert path.is_absolute() and path.is_file() and path != decoy
     assert path.parts[-3:] == ("skills", "buildsaga", "SKILL.md")
     assert (path.parent / "agents/openai.yaml").is_file()
-    for guide in ("delivery", "discovery", "review", "transfer"):
+    for guide in ("delivery", "discovery", "review", "blog", "transfer"):
         assert (path.parent / "references" / f"{guide}.md").is_file()
     assert cli.main(["--json", "-C", "missing", "skill"]) == 0
     assert json.loads(capsys.readouterr().out) == {"path": str(path)}
